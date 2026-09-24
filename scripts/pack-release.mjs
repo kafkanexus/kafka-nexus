@@ -1,0 +1,97 @@
+#!/usr/bin/env node
+/**
+ * Builds a self-contained, installable package (`release/kafka-nexus-<version>.tgz`) containing the
+ * daemon (bundled), the built web UI and a CLI. Install on any server with Node >= 22:
+ *
+ *   npm install -g ./kafka-nexus-0.1.0.tgz     # or: npm install --prefix /opt/kafka-nexus ./kafka-nexus-0.1.0.tgz
+ *   kafka-nexus start
+ *
+ * Third-party dependencies are pinned to the exact versions this repo was built and tested with.
+ */
+import { execFileSync } from "node:child_process";
+import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
+import { dirname, join } from "node:path";
+import { fileURLToPath } from "node:url";
+
+const root = join(dirname(fileURLToPath(import.meta.url)), "..");
+const run = (cmd, args, cwd = root) => execFileSync(cmd, args, { cwd, stdio: "inherit" });
+const readJson = (p) => JSON.parse(readFileSync(p, "utf8"));
+
+const rootPkg = readJson(join(root, "package.json"));
+const daemonDir = join(root, "apps/daemon-server");
+const version = process.env.RELEASE_VERSION ?? readJson(join(daemonDir, "package.json")).version;
+
+console.log("• building workspace packages and web UI");
+run("pnpm", ["build"]);
+console.log("• bundling the daemon");
+run("pnpm", ["exec", "tsup", "--config", "tsup.release.config.ts"], daemonDir);
+
+const stage = join(root, "release", "stage");
+rmSync(join(root, "release"), { recursive: true, force: true });
+mkdirSync(join(stage, "bin"), { recursive: true });
+cpSync(join(daemonDir, "release-dist"), join(stage, "dist"), { recursive: true });
+cpSync(join(root, "apps/web-ui/dist"), join(stage, "web"), {
+  recursive: true,
+  filter: (src) => !src.endsWith(".map"),
+});
+cpSync(join(root, "scripts/release/kafka-nexus.mjs"), join(stage, "bin/kafka-nexus.mjs"));
+chmodSync(join(stage, "bin/kafka-nexus.mjs"), 0o755);
+cpSync(join(root, "LICENSE"), join(stage, "LICENSE"));
+cpSync(join(root, ".env.example"), join(stage, ".env.example"));
+
+// Exact versions of every third-party runtime dependency, as installed in this workspace.
+const declared = new Set();
+for (const dir of ["apps/daemon-server", "packages/core", "packages/shared-dto"]) {
+  for (const dep of Object.keys(readJson(join(root, dir, "package.json")).dependencies ?? {})) {
+    if (!dep.startsWith("@kafka-nexus/")) declared.add(dep);
+  }
+}
+const dependencies = {};
+for (const dep of [...declared].sort()) {
+  const candidates = [daemonDir, join(root, "packages/core"), join(root, "packages/shared-dto")].map((d) =>
+    join(d, "node_modules", dep, "package.json"),
+  );
+  const found = candidates.find(existsSync);
+  if (!found) throw new Error(`cannot resolve installed version of ${dep}; run pnpm install`);
+  dependencies[dep] = readJson(found).version;
+}
+
+writeFileSync(
+  join(stage, "package.json"),
+  JSON.stringify(
+    {
+      name: "kafka-nexus",
+      version,
+      description: "Kafka management and observability dashboard + daemon (self-contained)",
+      license: "UNLICENSED",
+      keywords: ["kafka", "kafka-ui", "kafka-admin", "observability", "dashboard"],
+      publishConfig: { access: "public", tag: "next" },
+      bin: { "kafka-nexus": "bin/kafka-nexus.mjs" },
+      files: ["bin", "dist", "web", ".env.example", "LICENSE", "README.md"],
+      engines: { node: ">=22.0.0" },
+      dependencies,
+    },
+    null,
+    2,
+  ) + "\n",
+);
+writeFileSync(
+  join(stage, "README.md"),
+  `# Kafka Nexus ${version}
+
+Self-contained Kafka dashboard + daemon.
+
+\`\`\`bash
+kafka-nexus start --env-file /etc/kafka-nexus.env   # dashboard + API on NEXUS_HOST:NEXUS_PORT (default 127.0.0.1:4000)
+\`\`\`
+
+Configure with environment variables (see \`.env.example\`): \`KAFKA_BROKERS\`, \`KAFKA_SECURITY_PROTOCOL\`,
+\`KAFKA_SASL_*\`, \`NEXUS_CLUSTERS_FILE\`, and **\`NEXUS_API_TOKEN\`** (required if you bind anywhere other than
+loopback). Put it behind an HTTPS reverse proxy. 
+`,
+);
+
+console.log("• packing");
+run("npm", ["pack", "--pack-destination", join(root, "release")], stage);
+const tgz = `kafka-nexus-${version}.tgz`;
+console.log(`\nCreated release/${tgz}  (node ${rootPkg.engines.node} required on the server)`);

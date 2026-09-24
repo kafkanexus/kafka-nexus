@@ -1,0 +1,29 @@
+/**
+ * The optional daemon API token is entered by the operator at runtime and kept only in sessionStorage.
+ * It is never baked into the bundle (build-time env vars would ship it to every visitor).
+ */
+const KEY = "kafka-nexus.apiToken";
+const listeners = new Set<() => void>();
+
+export function getApiToken(): string | undefined {
+  try {
+    return sessionStorage.getItem(KEY) ?? undefined;
+  } catch {
+    return undefined;
+  }
+}
+
+export function setApiToken(token: string | undefined): void {
+  try {
+    if (token) sessionStorage.setItem(KEY, token);
+    else sessionStorage.removeItem(KEY);
+  } catch {
+    /* storage unavailable */
+  }
+  listeners.forEach((l) => l());
+}
+
+export function subscribeApiToken(cb: () => void): () => void {
+  listeners.add(cb);
+  return () => listeners.delete(cb);
+}

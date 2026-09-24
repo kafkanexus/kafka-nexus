@@ -1,0 +1,41 @@
+{
+  "name": "@kafka-nexus/shared-dto",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Zod schemas and TypeScript contracts shared by every Kafka Nexus package",
+  "license": "UNLICENSED",
+  "type": "module",
+  "main": "./dist/index.cjs",
+  "module": "./dist/index.js",
+  "types": "./dist/index.d.ts",
+  "exports": {
+    ".": {
+      "import": {
+        "types": "./dist/index.d.ts",
+        "default": "./dist/index.js"
+      },
+      "require": {
+        "types": "./dist/index.d.cts",
+        "default": "./dist/index.cjs"
+      }
+    }
+  },
+  "files": [
+    "dist"
+  ],
+  "scripts": {
+    "build": "tsup",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint src test",
+    "test": "vitest run",
+    "clean": "rm -rf dist coverage"
+  },
+  "dependencies": {
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@kafka-nexus/config": "workspace:*",
+    "tsup": "^8.5.1",
+    "vitest": "^3.2.7"
+  }
+}

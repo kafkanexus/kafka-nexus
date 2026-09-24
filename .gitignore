@@ -1,0 +1,12 @@
+node_modules
+dist
+coverage
+.turbo
+*.tsbuildinfo
+*.vsix
+.env
+.env.*
+!.env.example
+.claude/settings.local.json
+release
+apps/daemon-server/release-dist

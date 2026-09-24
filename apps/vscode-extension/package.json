@@ -1,0 +1,63 @@
+{
+  "name": "kafka-nexus-vscode",
+  "displayName": "Kafka Nexus",
+  "description": "Inspect Kafka topics, consumer groups and live messages from VS Code via the Kafka Nexus daemon",
+  "version": "0.1.0",
+  "private": true,
+  "publisher": "kafka-nexus",
+  "license": "UNLICENSED",
+  "engines": {
+    "vscode": "^1.90.0"
+  },
+  "categories": [
+    "Other",
+    "Visualization"
+  ],
+  "main": "./dist/extension.js",
+  "activationEvents": [],
+  "contributes": {
+    "commands": [
+      {
+        "command": "kafka-nexus.openDashboard",
+        "title": "Open Dashboard",
+        "category": "Kafka Nexus"
+      },
+      {
+        "command": "kafka-nexus.setApiToken",
+        "title": "Set Daemon API Token",
+        "category": "Kafka Nexus"
+      }
+    ],
+    "configuration": {
+      "title": "Kafka Nexus",
+      "properties": {
+        "kafkaNexus.daemonUrl": {
+          "type": "string",
+          "default": "http://127.0.0.1:4000",
+          "markdownDescription": "Base URL of the Kafka Nexus daemon (`http://` or `https://`). Credentials are never stored here; use the **Kafka Nexus: Set Daemon API Token** command."
+        }
+      }
+    }
+  },
+  "scripts": {
+    "build": "rm -rf dist && tsup",
+    "dev": "tsup --watch",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint src test",
+    "test": "vitest run",
+    "package": "vsce package --no-dependencies",
+    "clean": "rm -rf dist coverage *.vsix"
+  },
+  "dependencies": {
+    "@kafka-nexus/shared-dto": "workspace:*",
+    "socket.io-client": "^4.8.3",
+    "zod": "^4.6.5"
+  },
+  "devDependencies": {
+    "@kafka-nexus/config": "workspace:*",
+    "@types/vscode": "^1.90.0",
+    "@vscode/vsce": "^3.6.0",
+    "tsup": "^8.5.1",
+    "vitest": "^3.2.7"
+  }
+}

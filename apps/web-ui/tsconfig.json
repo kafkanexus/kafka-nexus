@@ -1,0 +1,5 @@
+{
+  "extends": "@kafka-nexus/config/tsconfig.react.json",
+  "compilerOptions": { "types": ["vite/client", "vitest/globals", "@testing-library/jest-dom"] },
+  "include": ["src", "test", "vite.config.ts", "tailwind.config.ts"]
+}

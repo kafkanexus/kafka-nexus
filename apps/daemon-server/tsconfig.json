@@ -1,0 +1,12 @@
+{
+  "extends": "@kafka-nexus/config/tsconfig.node.json",
+  "compilerOptions": {
+    "module": "node16",
+    "moduleResolution": "node16",
+    "experimentalDecorators": true,
+    "emitDecoratorMetadata": false,
+    "noEmit": true,
+    "rootDir": "."
+  },
+  "include": ["src", "test", "vitest.config.mts"]
+}
