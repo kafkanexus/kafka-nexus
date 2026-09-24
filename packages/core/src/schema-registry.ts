@@ -13,6 +13,8 @@ export interface RegisteredSchema {
   id?: number;
   schemaType: "AVRO" | "PROTOBUF" | "JSON";
   schema: string;
+  /** Number of schema references (imports). Decoding of schemas with references is not supported. */
+  references?: number;
 }
 
 /** Thin Confluent-compatible Schema Registry REST client (read-only). */
@@ -91,9 +93,16 @@ export class SchemaRegistryClient {
   }
 
   async getSchemaById(id: number): Promise<RegisteredSchema> {
-    const r = await this.get<{ schema: string; schemaType?: RegisteredSchema["schemaType"] }>(
-      `/schemas/ids/${id}`,
-    );
-    return { id, schema: r.schema, schemaType: r.schemaType ?? "AVRO" };
+    const r = await this.get<{
+      schema: string;
+      schemaType?: RegisteredSchema["schemaType"];
+      references?: unknown[];
+    }>(`/schemas/ids/${id}`);
+    return {
+      id,
+      schema: r.schema,
+      schemaType: r.schemaType ?? "AVRO",
+      references: r.references?.length ?? 0,
+    };
   }
 }

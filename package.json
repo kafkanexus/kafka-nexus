@@ -19,7 +19,13 @@
     "format:check": "prettier --check \"**/*.{ts,tsx,js,cjs,mjs,json,md,yml,yaml,css}\"",
     "clean": "turbo run clean && rm -rf node_modules",
     "check:boundaries": "node .claude/tools/check-boundaries.mjs",
-    "release:pack": "node scripts/pack-release.mjs"
+    "release:pack": "node scripts/pack-release.mjs",
+    "e2e": "pnpm --filter @kafka-nexus/e2e e2e",
+    "e2e:screens": "pnpm --filter @kafka-nexus/e2e test:screens",
+    "release:version": "node scripts/set-version.mjs",
+    "prepare": "husky",
+    "docs:openapi": "node scripts/gen-openapi.mjs",
+    "docs:check": "node scripts/gen-openapi.mjs --check"
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
@@ -27,9 +33,14 @@
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^5.2.0",
     "globals": "^17.12.0",
+    "husky": "^9.1.7",
+    "lint-staged": "^15.5.2",
     "prettier": "^3.9.9",
     "turbo": "^2.11.3",
     "typescript": "~5.9.3",
     "typescript-eslint": "^8.70.1"
+  },
+  "lint-staged": {
+    "*.{ts,tsx,js,cjs,mjs,json,md,yml,yaml,css}": "prettier --write"
   }
 }

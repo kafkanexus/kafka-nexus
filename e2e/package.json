@@ -1,0 +1,24 @@
+{
+  "name": "@kafka-nexus/e2e",
+  "version": "0.1.0",
+  "private": true,
+  "description": "Browser end-to-end tests against a real Kafka (Playwright)",
+  "license": "UNLICENSED",
+  "type": "module",
+  "scripts": {
+    "e2e": "playwright test",
+    "test:screens": "SCREENSHOTS=1 playwright test tests/screenshots.spec.ts",
+    "typecheck": "tsc -p tsconfig.json",
+    "lint": "eslint tests support"
+  },
+  "dependencies": {
+    "@kafka-nexus/core": "workspace:*",
+    "@kafka-nexus/shared-dto": "workspace:*"
+  },
+  "devDependencies": {
+    "@kafka-nexus/config": "workspace:*",
+    "@playwright/test": "1.63.0",
+    "@types/node": "^22.20.4",
+    "typescript": "~5.9.3"
+  }
+}

@@ -1,0 +1,97 @@
+name: Release
+
+# Push a tag like v0.2.0 (after `pnpm release:version 0.2.0`, updating CHANGELOG.md and merging to main).
+# Builds and tests, then publishes: npm tarballs (registry + offline), the VS Code extension, a Docker image to
+# GHCR, and a GitHub Release with checksums. npm publishing runs only if the NPM_TOKEN secret is set.
+on:
+  push:
+    tags: ["v*.*.*"]
+
+permissions:
+  contents: write
+  packages: write
+
+env:
+  HUSKY: "0"
+  TURBO_TELEMETRY_DISABLED: "1"
+
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    outputs:
+      version: ${{ steps.v.outputs.version }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - id: v
+        name: Tag must match the package version
+        run: |
+          TAG="${GITHUB_REF_NAME#v}"
+          PKG="$(node -p "require('./apps/daemon-server/package.json').version")"
+          [ "$TAG" = "$PKG" ] || { echo "tag v$TAG != package version $PKG (run pnpm release:version $TAG)"; exit 1; }
+          echo "version=$TAG" >> "$GITHUB_OUTPUT"
+      - run: pnpm install --frozen-lockfile
+      - run: node .claude/tools/check-boundaries.mjs && pnpm format:check && pnpm lint && pnpm typecheck && pnpm build
+      - run: pnpm test
+        env: { CI: "true" }
+      - run: node scripts/pack-release.mjs
+      - run: pnpm --filter kafka-nexus-vscode package
+      - name: Checksums
+        run: |
+          mkdir -p dist-release
+          cp release/*.tgz apps/vscode-extension/*.vsix dist-release/
+          (cd dist-release && sha256sum * > SHA256SUMS)
+      - uses: actions/upload-artifact@v4
+        with: { name: release, path: dist-release/* }
+
+  github-release:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: release, path: dist-release }
+      - name: Create the GitHub Release
+        env: { GH_TOKEN: "${{ github.token }}" }
+        run: |
+          gh release create "$GITHUB_REF_NAME" dist-release/* --repo "$GITHUB_REPOSITORY" --title "$GITHUB_REF_NAME" --generate-notes
+
+  docker:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: docker/login-action@v3
+        with: { registry: ghcr.io, username: "${{ github.actor }}", password: "${{ secrets.GITHUB_TOKEN }}" }
+      - uses: docker/setup-buildx-action@v3
+      - name: Image name (lowercase)
+        id: img
+        run: echo "name=ghcr.io/${GITHUB_REPOSITORY,,}" >> "$GITHUB_OUTPUT"
+      - uses: docker/build-push-action@v6
+        with:
+          context: .
+          push: true
+          tags: |
+            ${{ steps.img.outputs.name }}:${{ needs.build.outputs.version }}
+            ${{ steps.img.outputs.name }}:latest
+          cache-from: type=gha
+          cache-to: type=gha,mode=max
+
+  npm:
+    needs: build
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/download-artifact@v4
+        with: { name: release, path: dist-release }
+      - uses: actions/setup-node@v4
+        with: { node-version: 22, registry-url: "https://registry.npmjs.org" }
+      - name: Publish to npm (only when NPM_TOKEN is configured)
+        env:
+          NODE_AUTH_TOKEN: ${{ secrets.NPM_TOKEN }}
+          VERSION: ${{ needs.build.outputs.version }}
+        run: |
+          if [ -z "$NODE_AUTH_TOKEN" ]; then echo "NPM_TOKEN is not set; skipping npm publish"; exit 0; fi
+          TAG=latest; case "$VERSION" in *-*) TAG=next;; esac
+          npm publish "dist-release/kafka-nexus-${VERSION}.tgz" --access public --tag "$TAG"

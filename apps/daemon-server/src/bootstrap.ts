@@ -17,7 +17,7 @@ export async function createApp(options: AppModuleOptions & { quiet?: boolean })
   const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(options), {
     logger: options.quiet ? false : ["log", "warn", "error"],
   });
-  app.setGlobalPrefix("api");
+  app.setGlobalPrefix("api", { exclude: ["metrics"] });
   app.useGlobalFilters(new ApiExceptionFilter());
   app.enableCors({
     origin: options.config.corsOrigins,
@@ -42,8 +42,15 @@ function serveWebUi(app: NestExpressApplication, webDir: string): void {
     setHeaders: (res) => res.setHeader("X-Content-Type-Options", "nosniff"),
   });
   app.use((req: Request, res: Response, next: NextFunction) => {
-    const isApi = req.path === "/api" || req.path.startsWith("/api/") || req.path.startsWith("/socket.io");
-    if (req.method !== "GET" || isApi || !req.accepts("html")) return next();
+    const isApi =
+      req.path === "/api" ||
+      req.path.startsWith("/api/") ||
+      req.path.startsWith("/socket.io") ||
+      req.path === "/metrics";
+    // Only browsers navigating (explicit text/html) get the app shell; `Accept: */*` clients (curl, fetch,
+    // Prometheus) must never be served HTML in place of an API answer or a 404.
+    const wantsHtml = (req.headers.accept ?? "").includes("text/html");
+    if (req.method !== "GET" || isApi || !wantsHtml) return next();
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader("Referrer-Policy", "same-origin");

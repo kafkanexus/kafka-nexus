@@ -12,7 +12,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint src test",
     "test": "vitest run",
-    "clean": "rm -rf dist coverage"
+    "clean": "rm -rf dist coverage",
+    "build:webview": "vite build --config vite.webview.config.ts"
   },
   "dependencies": {
     "@kafka-nexus/shared-dto": "workspace:*",

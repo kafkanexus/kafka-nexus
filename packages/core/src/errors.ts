@@ -42,6 +42,8 @@ interface KafkaLikeError {
   retriable?: boolean;
   cause?: unknown;
   originalError?: unknown;
+  /** KafkaJSAggregateError (e.g. createTopics) wraps the real per-topic errors here. */
+  errors?: unknown[];
   code?: string;
 }
 
@@ -72,6 +74,10 @@ function chain(err: unknown): KafkaLikeError[] {
   for (let i = 0; i < 6 && typeof cur === "object" && cur !== null; i++) {
     const e = cur as KafkaLikeError;
     out.push(e);
+    // createTopics & friends fail with an aggregate whose `errors` hold the real protocol errors
+    // (TOPIC_AUTHORIZATION_FAILED, INVALID_REPLICATION_FACTOR, ...): examine them too.
+    for (const inner of e.errors ?? [])
+      if (typeof inner === "object" && inner !== null) out.push(inner as KafkaLikeError);
     cur = e.cause ?? e.originalError;
   }
   return out;
@@ -120,7 +126,17 @@ export function toNexusError(err: unknown, opts: ToNexusErrorOptions = {}): Nexu
     if (AUTHZ_TYPES.has(type)) return make("AUTHORIZATION_FAILED", e);
     if (type === "UNKNOWN_TOPIC_OR_PARTITION") return make("TOPIC_NOT_FOUND", e);
     if (type === "INVALID_TOPIC_EXCEPTION") return make("INVALID_TOPIC", e);
-    if (type === "INVALID_CONFIG" || type === "INVALID_REQUEST") return make("INVALID_CONFIGURATION", e);
+    if (type === "TOPIC_ALREADY_EXISTS") return make("TOPIC_ALREADY_EXISTS", e);
+    if (
+      type === "INVALID_CONFIG" ||
+      type === "INVALID_REQUEST" ||
+      type === "INVALID_REPLICATION_FACTOR" ||
+      type === "INVALID_PARTITIONS" ||
+      type === "INVALID_REPLICA_ASSIGNMENT"
+    )
+      return make("INVALID_CONFIGURATION", e);
+    if (type === "SECURITY_DISABLED" || type === "UNSUPPORTED_VERSION" || name === "KafkaJSNotImplemented")
+      return make("NOT_SUPPORTED", e);
     if (type === "GROUP_ID_NOT_FOUND") return make("GROUP_NOT_FOUND", e);
     if (
       type === "REQUEST_TIMED_OUT" ||

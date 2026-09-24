@@ -7,14 +7,39 @@ const HOST_PORT = /^[a-zA-Z0-9._-]+:\d{1,5}$|^\[[0-9a-fA-F:]+\]:\d{1,5}$/;
 export const SecurityProtocolSchema = z.enum(["PLAINTEXT", "SSL", "SASL_PLAINTEXT", "SASL_SSL"]);
 export type SecurityProtocol = z.infer<typeof SecurityProtocolSchema>;
 
-export const SaslMechanismSchema = z.enum(["plain", "scram-sha-256", "scram-sha-512"]);
+export const SaslMechanismSchema = z.enum(["plain", "scram-sha-256", "scram-sha-512", "oauthbearer", "aws"]);
 export type SaslMechanism = z.infer<typeof SaslMechanismSchema>;
 
-export const SaslConfigSchema = z.object({
-  mechanism: SaslMechanismSchema,
-  username: z.string().min(1),
-  password: z.string().min(1),
-});
+export const SaslConfigSchema = z.discriminatedUnion("mechanism", [
+  z.object({ mechanism: z.literal("plain"), username: z.string().min(1), password: z.string().min(1) }),
+  z.object({
+    mechanism: z.literal("scram-sha-256"),
+    username: z.string().min(1),
+    password: z.string().min(1),
+  }),
+  z.object({
+    mechanism: z.literal("scram-sha-512"),
+    username: z.string().min(1),
+    password: z.string().min(1),
+  }),
+  /** OAUTHBEARER using the OAuth2 client-credentials grant against `tokenEndpoint`. */
+  z.object({
+    mechanism: z.literal("oauthbearer"),
+    tokenEndpoint: z.url(),
+    clientId: z.string().min(1),
+    clientSecret: z.string().min(1),
+    scope: z.string().optional(),
+  }),
+  /** AWS MSK IAM. */
+  z.object({
+    mechanism: z.literal("aws"),
+    authorizationIdentity: z.string().min(1),
+    accessKeyId: z.string().min(1),
+    secretAccessKey: z.string().min(1),
+    sessionToken: z.string().optional(),
+  }),
+]);
+export type SaslConfig = z.infer<typeof SaslConfigSchema>;
 
 export const SslConfigSchema = z.object({
   rejectUnauthorized: z.boolean().default(true),

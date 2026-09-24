@@ -18,6 +18,8 @@ UI        → presentational components                   (packages/ui-component
 - Streams are **bounded**: `MessageBuffer` (default 2000) and ~10 Hz batched state flushes. Never append streamed data to unbounded state.
 - Connection loss must be visible (`ConnectionIndicator`, stale banner) and recoverable (auto-resubscribe; gap notice for streams).
 - The daemon API token is entered at runtime (session storage). Never put a token or any credential in `VITE_*` variables or the bundle.
+- The UI is **role-aware** (`useAbilities`: viewer / operator / admin, plus read-only mode): disable or hide what the caller can't do and say why; the daemon still enforces it.
+- The same app runs in the VS Code webview (`src/webview-main.tsx`, `src/embed/`): keep data access behind the `ApiClient` / `RealtimeClient` seams, never call `fetch` or `WebSocket` from components, and respect `useEmbedded()` (the theme follows the editor; the token prompt asks the host).
 - The UI never imports `kafkajs` or `@kafka-nexus/core`; it depends on `@kafka-nexus/shared-dto` and `@kafka-nexus/ui-components` only.
 
 ## Design language

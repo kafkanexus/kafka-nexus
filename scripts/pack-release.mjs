@@ -7,9 +7,22 @@
  *   kafka-nexus start
  *
  * Third-party dependencies are pinned to the exact versions this repo was built and tested with.
+ *
+ * Also produces `kafka-nexus-<version>-offline.tgz` with every production dependency bundled inside, for servers
+ * with no access to an npm registry (npm install --offline ./kafka-nexus-<version>-offline.tgz).
+ * Pass --no-offline to skip it (the Docker build does).
  */
 import { execFileSync } from "node:child_process";
-import { cpSync, existsSync, mkdirSync, readFileSync, rmSync, writeFileSync, chmodSync } from "node:fs";
+import {
+  chmodSync,
+  cpSync,
+  existsSync,
+  mkdirSync,
+  readFileSync,
+  renameSync,
+  rmSync,
+  writeFileSync,
+} from "node:fs";
 import { dirname, join } from "node:path";
 import { fileURLToPath } from "node:url";
 
@@ -95,3 +108,33 @@ console.log("• packing");
 run("npm", ["pack", "--pack-destination", join(root, "release")], stage);
 const tgz = `kafka-nexus-${version}.tgz`;
 console.log(`\nCreated release/${tgz}  (node ${rootPkg.engines.node} required on the server)`);
+
+if (!process.argv.includes("--no-offline")) {
+  console.log("• building the offline bundle (production dependencies included)");
+  const offlineStage = join(root, "release", "stage-offline");
+  const tmpOut = join(root, "release", "offline-tmp");
+  mkdirSync(tmpOut, { recursive: true });
+  cpSync(stage, offlineStage, { recursive: true });
+  const pkg = readJson(join(offlineStage, "package.json"));
+  pkg.bundleDependencies = Object.keys(pkg.dependencies);
+  writeFileSync(join(offlineStage, "package.json"), JSON.stringify(pkg, null, 2) + "\n");
+  // Optional native accelerators (bufferutil, utf-8-validate) are skipped: ws falls back to pure JS.
+  run(
+    "npm",
+    [
+      "install",
+      "--omit=dev",
+      "--omit=optional",
+      "--ignore-scripts",
+      "--no-audit",
+      "--no-fund",
+      "--no-package-lock",
+    ],
+    offlineStage,
+  );
+  run("npm", ["pack", "--pack-destination", tmpOut], offlineStage);
+  renameSync(join(tmpOut, tgz), join(root, "release", `kafka-nexus-${version}-offline.tgz`));
+  rmSync(tmpOut, { recursive: true, force: true });
+  rmSync(offlineStage, { recursive: true, force: true });
+  console.log(`Created release/kafka-nexus-${version}-offline.tgz (self-contained; no registry needed)`);
+}

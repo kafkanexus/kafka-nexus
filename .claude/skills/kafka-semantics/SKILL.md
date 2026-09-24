@@ -32,6 +32,15 @@ description: Kafka correctness reference for Kafka Nexus (offsets, ISR/replicati
 - A single partition is tailed by pausing the others on join (KafkaJS can't assign manually) and filtering defensively.
 - Backpressure = `consumer.pause/resume` with a bounded queue; an in-flight batch may overshoot slightly, so a hard cap drops oldest and counts `dropped`.
 
+## Real-broker pitfalls (each has a regression test)
+
+- **Shared client poisoning:** admin `fetchTopicOffsets` and producer `send` add topics to the client's permanent metadata targets; once a topic is deleted every later call fails. `KafkaClientManager.withAdmin` and the producer retry loop recycle the client on `UNKNOWN_TOPIC_OR_PARTITION`.
+- **Eventual consistency (multi-broker):** after create / alter / delete other brokers still serve the old state; `createTopics` returns `false` for its own retried request. Check existence first; poll (bounded) until visible (`untilReadable`, `untilConfigsApplied`; delete waits for the listing).
+- **Leader-election window:** offsets right after `createPartitions` give `NOT_LEADER_FOR_PARTITION`; wait until readable.
+- **`deleteGroups` returns codes** (`GROUP_NOT_EMPTY` = 68 right after LeaveGroup): inspect and retry; sweep orphaned `kafka-nexus-tail-*` groups (member-less and not owned by a live stream).
+- **`KafkaJSAggregateError.errors[]`** holds the real protocol errors from `createTopics`.
+- **CJS/ESM:** import enums from `src/kafka-enums.ts`, never by name from `kafkajs` (Node's ESM loader can't see them).
+
 ## Payloads
 
 - Key/value/header bytes → UTF-8 text when valid, else base64; truncated at a per-message cap (flag `truncated`). Never throw on a bad record.

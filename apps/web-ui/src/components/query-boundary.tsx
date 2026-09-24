@@ -2,10 +2,26 @@ import type { UseQueryResult } from "@tanstack/react-query";
 import { useState, type FormEvent, type ReactNode } from "react";
 import { Button, ErrorState, Input, LoadingState } from "@kafka-nexus/ui-components";
 import { ApiError } from "../lib/api";
+import { useEmbedded } from "../embed/embedded";
 import { setApiToken } from "../lib/token";
 
 export function TokenPrompt() {
   const [value, setValue] = useState("");
+  const { embedded, requestApiToken } = useEmbedded();
+  if (embedded) {
+    return (
+      <div className="mx-auto flex max-w-sm flex-col gap-3 px-6 py-12">
+        <h2 className="text-sm font-medium">API token required</h2>
+        <p className="text-sm text-muted-foreground">
+          The Kafka Nexus daemon requires a token. It is stored in VS Code&apos;s encrypted secret storage,
+          never in this view.
+        </p>
+        <Button variant="primary" onClick={requestApiToken}>
+          Set API token…
+        </Button>
+      </div>
+    );
+  }
   const submit = (e: FormEvent) => {
     e.preventDefault();
     if (value.trim()) setApiToken(value.trim());

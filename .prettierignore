@@ -4,3 +4,4 @@ coverage
 pnpm-lock.yaml
 .turbo
 *.vsix
+docs/openapi.json

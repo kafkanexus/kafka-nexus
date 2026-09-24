@@ -44,6 +44,55 @@ describe("ConsumerService.tailMessages", () => {
     expect(cluster.groups.has(c.groupId)).toBe(false);
   });
 
+  it("retries deleting the ephemeral group while the coordinator still sees the member (GROUP_NOT_EMPTY)", async () => {
+    const { cluster, consumers, manager } = setup();
+    cluster.addTopic("t");
+    const stream = consumers.tailMessages("t");
+    await tick();
+    const groupId = lastConsumer(cluster).groupId;
+    cluster.groups.set(groupId, {
+      state: "Stable",
+      protocolType: "consumer",
+      protocol: "x",
+      members: [],
+      committed: new Map(),
+    });
+    cluster.groupDeleteFailures = 3;
+    await stream.close(); // returns promptly; deletion continues in the background
+    await manager.disconnectAll(); // ...and shutdown waits for it
+    expect(cluster.groups.has(groupId)).toBe(false);
+    expect(cluster.groupDeleteFailures).toBe(0);
+  });
+
+  it("sweeps orphaned tail groups from dead processes without touching live streams or foreign groups", async () => {
+    const { cluster, consumers } = setup();
+    cluster.addTopic("t");
+    const live = consumers.tailMessages("t");
+    await tick();
+    const liveGroup = lastConsumer(cluster).groupId;
+    const grp = (members: number) => ({
+      state: members ? "Stable" : "Empty",
+      protocolType: "consumer",
+      protocol: "x",
+      members: Array.from({ length: members }, (_, i) => ({
+        memberId: `m${i}`,
+        clientId: "c",
+        clientHost: "/h",
+        assignment: {},
+      })),
+      committed: new Map(),
+    });
+    cluster.groups.set(liveGroup, grp(0) as never); // ours and open: must survive even though it looks empty
+    cluster.groups.set("kafka-nexus-tail-orphan-1", grp(0) as never);
+    cluster.groups.set("kafka-nexus-tail-other-daemon", grp(2) as never); // has members: another daemon is tailing
+    cluster.groups.set("billing", grp(0) as never); // not ours by name
+    expect(await consumers.sweepOrphanedGroups()).toBe(1);
+    expect([...cluster.groups.keys()].sort()).toEqual(
+      [liveGroup, "billing", "kafka-nexus-tail-other-daemon"].sort(),
+    );
+    await live.close();
+  });
+
   it("start=last seeks to high - N per partition, clamped at the log start", async () => {
     const { cluster, consumers } = setup();
     cluster.addTopic("t", { partitions: 2 });

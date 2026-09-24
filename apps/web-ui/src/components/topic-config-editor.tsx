@@ -1,9 +1,15 @@
 import { useState, type FormEvent } from "react";
 import { Button, DataTable, Input, StatusBadge, type Column } from "@kafka-nexus/ui-components";
-import type { TopicConfigEntry, TopicConfigs, TopicConfigUpdateResult } from "@kafka-nexus/shared-dto";
+import type {
+  TopicConfigEntry,
+  TopicConfigOverrideInput,
+  TopicConfigs,
+  TopicConfigUpdateResult,
+} from "@kafka-nexus/shared-dto";
 import { ApiError } from "../lib/api";
 import { useCluster } from "../lib/cluster-context";
-import { useUpdateTopicConfigs } from "../lib/queries";
+import { useAbilities, useUpdateTopicConfigs } from "../lib/queries";
+import { Field, ReadOnlyNotice } from "./field";
 
 /** Sensible starting points; any valid Kafka topic config key can be typed into the free-form field. */
 const SUGGESTED_KEYS = [
@@ -15,35 +21,36 @@ const SUGGESTED_KEYS = [
   "min.insync.replicas",
 ];
 
+const describeChange = (c: TopicConfigUpdateResult["changes"][number]) =>
+  c.to === null ? `${c.key} reset to default (was ${c.from})` : `${c.key} ${c.from ?? "default"} → ${c.to}`;
+
 export function TopicConfigEditor({ topic, configs }: { topic: string; configs: TopicConfigs }) {
   const { clusterId } = useCluster();
+  const { canOperate, readOnly } = useAbilities();
   const mutation = useUpdateTopicConfigs(clusterId, topic);
   const [key, setKey] = useState("retention.ms");
   const [value, setValue] = useState("");
   const [result, setResult] = useState<TopicConfigUpdateResult>();
   const [needsConfirm, setNeedsConfirm] = useState(false);
+  /** The last request, so "Apply anyway" replays exactly what the user asked for. */
+  const [pending, setPending] = useState<TopicConfigOverrideInput>();
 
-  const submit = (opts: { dryRun?: boolean; allowDestructive?: boolean }) => {
+  const run = (body: TopicConfigOverrideInput) => {
     setResult(undefined);
-    mutation.mutate(
-      {
-        configs: { [key]: value },
-        dryRun: opts.dryRun ?? false,
-        allowDestructive: opts.allowDestructive ?? false,
+    setPending(body);
+    mutation.mutate(body, {
+      onSuccess: (r) => {
+        setResult(r);
+        setNeedsConfirm(false);
+        if (r.applied) setValue("");
       },
-      {
-        onSuccess: (r) => {
-          setResult(r);
-          setNeedsConfirm(false);
-          if (r.applied) setValue("");
-        },
-        onError: (e) =>
-          setNeedsConfirm(
-            e instanceof ApiError && e.body.code === "DESTRUCTIVE_CHANGE_REQUIRES_CONFIRMATION",
-          ),
-      },
-    );
+      onError: (e) =>
+        setNeedsConfirm(e instanceof ApiError && e.body.code === "DESTRUCTIVE_CHANGE_REQUIRES_CONFIRMATION"),
+    });
   };
+  const submit = (opts: { dryRun?: boolean }) =>
+    run({ configs: { [key]: value }, dryRun: opts.dryRun ?? false, allowDestructive: false });
+  const reset = (name: string) => run({ reset: [name], dryRun: false, allowDestructive: false });
 
   const columns: Column<TopicConfigEntry>[] = [
     {
@@ -69,7 +76,25 @@ export function TopicConfigEditor({ topic, configs }: { topic: string; configs: 
           <span className="text-xs text-muted-foreground">{e.source.replaceAll("_", " ").toLowerCase()}</span>
         ),
     },
-    { id: "ro", header: "", cell: (e) => (e.readOnly ? <StatusBadge>read-only</StatusBadge> : null) },
+    {
+      id: "actions",
+      header: "",
+      align: "right",
+      cell: (e) =>
+        e.readOnly ? (
+          <StatusBadge>read-only</StatusBadge>
+        ) : e.isOverride && canOperate ? (
+          <Button
+            size="sm"
+            variant="ghost"
+            onClick={() => reset(e.name)}
+            disabled={mutation.isPending}
+            aria-label={`Reset ${e.name} to the broker default`}
+          >
+            Reset
+          </Button>
+        ) : null,
+    },
   ];
 
   const onFormSubmit = (e: FormEvent) => {
@@ -80,43 +105,56 @@ export function TopicConfigEditor({ topic, configs }: { topic: string; configs: 
 
   return (
     <div className="flex flex-col gap-4 p-4">
+      {!canOperate && (
+        <ReadOnlyNotice
+          reason={
+            readOnly
+              ? "The daemon is in read-only mode: configuration changes are disabled."
+              : "Changing configuration requires the operator or admin role."
+          }
+        />
+      )}
       <form
         onSubmit={onFormSubmit}
         aria-label="Update topic configuration"
         className="flex flex-wrap items-end gap-2 rounded border border-border bg-card p-3"
       >
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-          Config key
+        <Field label="Config key">
           <Input
             list="config-keys"
             value={key}
             onChange={(e) => setKey(e.target.value)}
             className="w-56 font-mono"
             spellCheck={false}
+            disabled={!canOperate}
           />
           <datalist id="config-keys">
             {SUGGESTED_KEYS.map((k) => (
               <option key={k} value={k} />
             ))}
           </datalist>
-        </label>
-        <label className="flex flex-col gap-1 text-xs text-muted-foreground">
-          New value
+        </Field>
+        <Field label="New value">
           <Input
             value={value}
             onChange={(e) => setValue(e.target.value)}
             className="w-56 font-mono"
             spellCheck={false}
+            disabled={!canOperate}
           />
-        </label>
+        </Field>
         <Button
           type="button"
           onClick={() => submit({ dryRun: true })}
-          disabled={!key || !value || mutation.isPending}
+          disabled={!canOperate || !key || !value || mutation.isPending}
         >
           Validate
         </Button>
-        <Button type="submit" variant="primary" disabled={!key || !value || mutation.isPending}>
+        <Button
+          type="submit"
+          variant="primary"
+          disabled={!canOperate || !key || !value || mutation.isPending}
+        >
           Apply
         </Button>
         <p className="w-full text-xs text-muted-foreground">
@@ -132,7 +170,10 @@ export function TopicConfigEditor({ topic, configs }: { topic: string; configs: 
           className="flex flex-wrap items-center gap-3 rounded border border-warning/50 bg-warning/10 p-3 text-sm"
         >
           <span className="flex-1">{err.body.message}</span>
-          <Button variant="destructive" onClick={() => submit({ allowDestructive: true })}>
+          <Button
+            variant="destructive"
+            onClick={() => pending && run({ ...pending, allowDestructive: true })}
+          >
             Apply anyway
           </Button>
           <Button variant="ghost" onClick={() => setNeedsConfirm(false)}>
@@ -150,8 +191,8 @@ export function TopicConfigEditor({ topic, configs }: { topic: string; configs: 
           {result.changes.length === 0
             ? "No change: the value already matches."
             : result.dryRun
-              ? `Valid (dry run, nothing applied): ${result.changes.map((c) => `${c.key} ${c.from ?? "default"} → ${c.to}`).join(", ")}`
-              : `Applied: ${result.changes.map((c) => `${c.key} ${c.from ?? "default"} → ${c.to}`).join(", ")}`}
+              ? `Valid (dry run, nothing applied): ${result.changes.map(describeChange).join(", ")}`
+              : `Applied: ${result.changes.map(describeChange).join(", ")}`}
         </div>
       )}
 

@@ -6,21 +6,26 @@ import {
   ErrorState,
   MessageViewer,
   PartitionTable,
+  Sparkline,
   StatusBadge,
   cn,
   formatCount,
 } from "@kafka-nexus/ui-components";
 import type { TailStart, TopicSubscribeInput } from "@kafka-nexus/shared-dto";
+import { ProducePanel } from "../components/produce-panel";
 import { QueryBoundary } from "../components/query-boundary";
+import { TopicSettings } from "../components/topic-settings";
 import { TopicConfigEditor } from "../components/topic-config-editor";
 import { useCluster } from "../lib/cluster-context";
-import { useTopic, useTopicConfigs } from "../lib/queries";
+import { useAbilities, useThroughputHistory, useTopic, useTopicConfigs } from "../lib/queries";
 import { useTopicStream } from "../realtime/realtime-provider";
 
 const TABS = [
   { id: "partitions", label: "Partitions" },
   { id: "config", label: "Configuration" },
   { id: "messages", label: "Messages" },
+  { id: "produce", label: "Produce" },
+  { id: "settings", label: "Settings", adminOnly: true },
 ] as const;
 type TabId = (typeof TABS)[number]["id"];
 
@@ -121,8 +126,11 @@ export function TopicDetailPage() {
   const { name = "" } = useParams();
   const { clusterId } = useCluster();
   const [search, setSearch] = useSearchParams();
-  const tab = (TABS.find((t) => t.id === search.get("tab"))?.id ?? "partitions") as TabId;
+  const { isAdmin } = useAbilities();
+  const tabs = TABS.filter((t) => !("adminOnly" in t) || isAdmin);
+  const tab = (tabs.find((t) => t.id === search.get("tab"))?.id ?? "partitions") as TabId;
   const topic = useTopic(clusterId, name);
+  const throughput = useThroughputHistory(clusterId, name);
   const configs = useTopicConfigs(clusterId, name);
 
   return (
@@ -143,8 +151,18 @@ export function TopicDetailPage() {
             )}
           </span>
         )}
+        {throughput.data && throughput.data.points.length >= 2 && (
+          <Sparkline
+            className="ml-auto"
+            label="records/s"
+            points={throughput.data.points}
+            format={(v) => (v >= 100 ? Math.round(v).toLocaleString("en-US") : v.toFixed(1))}
+            width={120}
+            height={28}
+          />
+        )}
         <div role="tablist" aria-label="Topic sections" className="flex w-full gap-1">
-          {TABS.map((t) => (
+          {tabs.map((t) => (
             <button
               key={t.id}
               role="tab"
@@ -178,6 +196,14 @@ export function TopicDetailPage() {
         {tab === "config" && (
           <QueryBoundary query={configs} label="Loading configuration…">
             {(c) => <TopicConfigEditor topic={name} configs={c} />}
+          </QueryBoundary>
+        )}
+        {tab === "produce" && (
+          <ProducePanel topic={name} partitions={topic.data?.partitions.map((p) => p.partitionId) ?? []} />
+        )}
+        {tab === "settings" && (
+          <QueryBoundary query={topic} label="Loading topic…">
+            {(t) => <TopicSettings topic={t} />}
           </QueryBoundary>
         )}
         {tab === "messages" && (

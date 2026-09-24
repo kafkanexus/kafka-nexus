@@ -1,7 +1,10 @@
 import { Module, type DynamicModule } from "@nestjs/common";
 import { APP_GUARD, APP_INTERCEPTOR } from "@nestjs/core";
 import type { KafkaFactory } from "@kafka-nexus/core";
-import { AuthGuard } from "./common/auth.guard";
+import { AclModule } from "./acl/acl.module";
+import { AuditInterceptor } from "./audit/audit.interceptor";
+import { AuthGuard } from "./auth/auth.guard";
+import { AuthModule } from "./auth/auth.module";
 import { ResponseEnvelopeInterceptor } from "./common/response.interceptor";
 import { NEXUS_CONFIG, type NexusConfig } from "./config/config";
 import { ClusterModule } from "./cluster/cluster.module";
@@ -26,9 +29,11 @@ export class AppModule {
       global: true,
       imports: [
         KafkaModule.forRoot({ kafkaFactory: options.kafkaFactory }),
+        AuthModule,
         ClusterModule,
         MetricsModule,
         TopicModule,
+        AclModule,
         ConsumerGroupModule,
         SchemaModule,
         GatewayModule,
@@ -36,6 +41,7 @@ export class AppModule {
       providers: [
         { provide: NEXUS_CONFIG, useValue: options.config },
         { provide: APP_GUARD, useClass: AuthGuard },
+        { provide: APP_INTERCEPTOR, useClass: AuditInterceptor },
         { provide: APP_INTERCEPTOR, useClass: ResponseEnvelopeInterceptor },
       ],
       exports: [NEXUS_CONFIG],

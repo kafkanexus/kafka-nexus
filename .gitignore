@@ -9,4 +9,10 @@ coverage
 !.env.example
 .claude/settings.local.json
 release
+*.tgz
+docker/secure/certs
+e2e/test-results
+e2e/playwright-report
+playwright/.cache
 apps/daemon-server/release-dist
+dist-webview

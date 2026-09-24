@@ -25,7 +25,8 @@ import {
   type WsAck,
 } from "@kafka-nexus/shared-dto";
 import { NexusError, isNexusError, toNexusError } from "@kafka-nexus/core";
-import { bearerFrom, tokenMatches } from "../common/auth";
+import { AuthService } from "../auth/auth.service";
+import { bearerFrom } from "../common/auth";
 import { ClusterService } from "../cluster/cluster.service";
 import { NEXUS_CONFIG, type NexusConfig } from "../config/config";
 import { MetricsService } from "../metrics/metrics.service";
@@ -57,18 +58,21 @@ export class ClusterGateway
 
   constructor(
     @Inject(NEXUS_CONFIG) private readonly config: NexusConfig,
+    @Inject(AuthService) private readonly auth: AuthService,
     @Inject(ClusterService) private readonly clusters: ClusterService,
     @Inject(MetricsService) private readonly metrics: MetricsService,
   ) {}
 
   afterInit(server: Namespace): void {
-    const token = this.config.apiToken;
-    if (!token) return;
+    // Every role may stream (read); the handshake only needs to identify the caller.
     server.use((socket, next) => {
       const presented = (socket.handshake.auth as { token?: unknown } | undefined)?.token;
-      const fromHeader = bearerFrom(socket.handshake.headers.authorization);
-      const ok = tokenMatches(token, typeof presented === "string" ? presented : fromHeader);
-      next(ok ? undefined : new Error("UNAUTHORIZED"));
+      const token =
+        typeof presented === "string" ? presented : bearerFrom(socket.handshake.headers.authorization);
+      const principal = this.auth.authenticate(token);
+      if (!principal) return next(new Error("UNAUTHORIZED"));
+      socket.data.principal = principal;
+      next();
     });
   }
 

@@ -10,7 +10,7 @@ import {
 } from "react";
 import type { TopicConfigOverrideInput } from "@kafka-nexus/shared-dto";
 import { ApiClient, ApiError } from "./api";
-import { getApiToken, subscribeApiToken } from "./token";
+import { getApiToken, getTokenVersion, subscribeApiToken } from "./token";
 
 const ApiContext = createContext<ApiClient | null>(null);
 
@@ -28,16 +28,17 @@ export function makeQueryClient(): QueryClient {
 }
 
 export function ApiProvider({ client, children }: { client?: ApiClient; children: ReactNode }) {
-  const token = useSyncExternalStore(subscribeApiToken, getApiToken, getApiToken);
+  const version = useSyncExternalStore(subscribeApiToken, getTokenVersion, getTokenVersion);
+  const token = getApiToken();
   const queryClient = useQueryClient();
-  const previousToken = useRef(token);
+  const previousToken = useRef(version);
   useEffect(() => {
     // A new token can turn earlier 401 failures into successes: refetch everything.
-    if (previousToken.current !== token) {
-      previousToken.current = token;
+    if (previousToken.current !== version) {
+      previousToken.current = version;
       void queryClient.resetQueries();
     }
-  }, [token, queryClient]);
+  }, [version, queryClient]);
   const api = useMemo(
     () =>
       client ?? new ApiClient({ baseUrl: import.meta.env.VITE_NEXUS_API_URL ?? "", getToken: () => token }),
@@ -114,6 +115,79 @@ export function useUpdateTopicConfigs(cluster: string | undefined, name: string)
     onSuccess: (result) => {
       if (result.applied) void qc.invalidateQueries({ queryKey: keys.configs(cluster, name) });
     },
+  });
+}
+
+export function useMe() {
+  const api = useApi();
+  return useQuery({ queryKey: ["me"], queryFn: () => api.me(), staleTime: 60_000 });
+}
+
+/** What the current caller may do. Read-only mode disables every mutation for every role. */
+export function useAbilities() {
+  const me = useMe().data;
+  const writable = !!me && !me.readOnly;
+  return {
+    me,
+    readOnly: me?.readOnly ?? false,
+    canOperate: writable && (me.role === "operator" || me.role === "admin"),
+    canAdmin: writable && me.role === "admin",
+    isAdmin: me?.role === "admin",
+  };
+}
+
+export function useTopicMutation<TVars, TResult>(
+  cluster: string | undefined,
+  fn: (api: ApiClient, vars: TVars) => Promise<TResult>,
+  invalidate: (qc: QueryClient) => void = (qc) => void qc.invalidateQueries({ queryKey: ["topics"] }),
+) {
+  const api = useApi();
+  const qc = useQueryClient();
+  return useMutation({ mutationFn: (vars: TVars) => fn(api, vars), onSuccess: () => invalidate(qc) });
+}
+
+export function useAcls(cluster: string | undefined, enabled: boolean) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["acls", cluster],
+    queryFn: () => api.acls(cluster),
+    enabled: enabled && !!cluster,
+    retry: false,
+  });
+}
+
+export function useAudit(enabled: boolean) {
+  const api = useApi();
+  return useQuery({ queryKey: ["audit"], queryFn: () => api.audit(200), enabled, refetchInterval: 10_000 });
+}
+
+export function useLagHistory(cluster: string | undefined, group: string | undefined) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["lag-history", cluster, group],
+    queryFn: () => api.lagHistory(group!, cluster),
+    enabled: !!cluster && !!group,
+    refetchInterval: 15_000,
+  });
+}
+
+export function useThroughputHistory(cluster: string | undefined, topic: string | undefined) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["throughput-history", cluster, topic],
+    queryFn: () => api.throughputHistory(topic!, cluster),
+    enabled: !!cluster && !!topic,
+    refetchInterval: 15_000,
+  });
+}
+
+export function useReassignments(cluster: string | undefined, topic: string) {
+  const api = useApi();
+  return useQuery({
+    queryKey: ["reassignments", cluster, topic],
+    queryFn: () => api.reassignments(topic, cluster),
+    enabled: !!cluster,
+    refetchInterval: 5_000,
   });
 }
 

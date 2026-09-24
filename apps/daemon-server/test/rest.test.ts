@@ -199,6 +199,12 @@ describe("web UI hosting", () => {
     const js = await fetch(`${h.base}/assets/app.js`);
     expect(js.status).toBe(200);
     expect(js.headers.get("content-type")).toMatch(/javascript/);
+    // API-style clients (Accept: */*) never receive the app shell in place of an API answer or a 404
+    const star = await fetch(`${h.base}/topics/orders`, { headers: { accept: "*/*" } });
+    expect(star.status).toBe(404);
+    expect(((await star.json()) as { error: { code: string } }).error.code).toBe("NOT_FOUND");
+    const metrics = await fetch(`${h.base}/metrics`, { headers: { accept: "*/*" } });
+    expect(metrics.headers.get("content-type")).toMatch(/text\/plain/);
     expect((await h.get("/api/health")).body.data.status).toBe("ok"); // API untouched
     expect((await h.get("/api/nope")).body.error.code).toBe("NOT_FOUND"); // API 404s stay JSON, not index.html
   });

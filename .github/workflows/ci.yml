@@ -14,12 +14,13 @@ concurrency:
 
 env:
   TURBO_TELEMETRY_DISABLED: "1"
+  HUSKY: "0"
 
 jobs:
   quality:
-    name: install → boundaries → lint → typecheck → test → build
+    name: install → boundaries → format → lint → typecheck → test → build
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     steps:
       - uses: actions/checkout@v4
       - uses: pnpm/action-setup@v4
@@ -32,16 +33,29 @@ jobs:
       - run: pnpm format:check
       - run: pnpm lint
       - run: pnpm typecheck
-      - run: pnpm test
       - run: pnpm build
+      - run: pnpm docs:check
+      - run: pnpm test
+        env: { CI: "true" }
       - name: Dependency audit (critical advisories fail the build)
         run: pnpm audit --prod --audit-level critical
+      - name: Package everything (npm tarballs + VS Code extension)
+        run: |
+          node scripts/pack-release.mjs
+          pnpm --filter kafka-nexus-vscode package
+      - uses: actions/upload-artifact@v4
+        with:
+          name: release-artifacts
+          path: |
+            release/*.tgz
+            apps/vscode-extension/*.vsix
+          retention-days: 14
 
-  kafka-integration:
-    name: real-broker validation
+  e2e:
+    name: browser end-to-end (real Kafka)
     needs: quality
     runs-on: ubuntu-latest
-    timeout-minutes: 20
+    timeout-minutes: 25
     services:
       kafka:
         image: apache/kafka:3.9.0
@@ -67,11 +81,36 @@ jobs:
           cache: pnpm
       - run: pnpm install --frozen-lockfile
       - run: pnpm build
+      - run: pnpm --filter @kafka-nexus/e2e exec playwright install --with-deps chromium
       - name: Wait for Kafka
+        run: for i in $(seq 1 60); do (echo > /dev/tcp/127.0.0.1/9092) 2>/dev/null && break; sleep 2; done
+      - run: pnpm e2e
+      - uses: actions/upload-artifact@v4
+        if: failure()
+        with:
+          name: playwright-traces
+          path: e2e/test-results
+          retention-days: 7
+
+  docker:
+    name: docker image builds, refuses to start unauthenticated, and answers health checks
+    needs: quality
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - uses: actions/checkout@v4
+      - run: docker build -t kafka-nexus:ci .
+      - name: Refuses an unauthenticated network-facing daemon
         run: |
-          for i in $(seq 1 60); do (echo > /dev/tcp/127.0.0.1/9092) 2>/dev/null && break; sleep 2; done
-      - name: Start daemon and verify against the real broker
+          if docker run --rm kafka-nexus:ci start 2>&1 | grep -q "no authentication is configured"; then echo ok; else echo "expected a fail-closed refusal"; exit 1; fi
+      - name: Compose stack becomes healthy and serves the dashboard
         run: |
-          (cd apps/daemon-server && NEXUS_PORT=4000 node dist/main.js &) 
-          sleep 5
-          node .claude/tools/verify-daemon.mjs
+          echo "NEXUS_API_TOKEN=ci-token-0123456789abcdef0123" > .env
+          docker compose up -d --build
+          for i in $(seq 1 60); do [ "$(docker inspect -f '{{.State.Health.Status}}' kafka-nexus)" = healthy ] && break; sleep 3; done
+          docker inspect -f '{{.State.Health.Status}}' kafka-nexus | grep -q healthy
+          curl -sf localhost:4000/api/health | grep -q '"status":"ok"'
+          curl -sf -H 'accept: text/html' localhost:4000/ | grep -q "Kafka Nexus"
+          test "$(curl -s -o /dev/null -w '%{http_code}' localhost:4000/api/topics)" = 401
+      - if: failure()
+        run: docker compose logs --no-color | tail -100

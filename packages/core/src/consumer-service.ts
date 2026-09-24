@@ -11,6 +11,9 @@ import { NexusError, isNexusError, toNexusError } from "./errors.js";
 import type { NexusLogger } from "./logger.js";
 import { DEFAULT_MAX_PAYLOAD_BYTES, toMessagePayload } from "./message-decoder.js";
 
+/** Every ephemeral tail consumer group starts with this; the sweeper only ever touches groups with it. */
+export const TAIL_GROUP_PREFIX = "kafka-nexus-tail-";
+
 export interface TailOptions {
   /** Where to start reading. Default: only new records ("latest"). */
   start?: TailStart;
@@ -168,6 +171,9 @@ export class MessageStream implements AsyncIterableIterator<KafkaMessagePayload>
 /** Live consumption for one registered cluster. Obtain via `KafkaClientManager.consumers(id)`. */
 export class ConsumerService {
   private readonly active = new Set<MessageStream>();
+  private readonly deletions = new Set<Promise<void>>();
+  /** Group ids of streams that are open or whose deletion is still in flight: the sweeper must not touch them. */
+  private readonly ownedGroups = new Set<string>();
 
   constructor(
     private readonly manager: KafkaClientManager,
@@ -196,7 +202,8 @@ export class ConsumerService {
     }
 
     const clusterId = this.clusterId;
-    const groupId = `kafka-nexus-tail-${randomUUID()}`;
+    const groupId = `${TAIL_GROUP_PREFIX}${randomUUID()}`;
+    this.ownedGroups.add(groupId);
     const maxPayload = options.maxPayloadBytes ?? DEFAULT_MAX_PAYLOAD_BYTES;
     const start = options.start ?? { type: "latest" };
     const kafka = this.manager.getKafka(clusterId);
@@ -227,11 +234,9 @@ export class ConsumerService {
       this.active.delete(stream);
       await consumer.stop().catch(() => undefined);
       await consumer.disconnect().catch(() => undefined);
-      // Best effort: remove the ephemeral group so it does not linger in group listings.
-      await this.manager
-        .getAdminClient(clusterId)
-        .then((a) => a.deleteGroups([groupId]))
-        .catch(() => undefined);
+      // Remove the ephemeral group so it does not linger in group listings. Done in the background (closing a
+      // stream must stay fast) and tracked so shutdown can wait for it.
+      this.trackDeletion(groupId);
       this.logger.debug("tail stream closed", {
         cluster: clusterId,
         topic: topicName.data,
@@ -346,7 +351,12 @@ export class ConsumerService {
       autoCommit: false,
       eachMessage: async ({ partition: p, message }) => {
         if (partition !== undefined && p !== partition) return;
-        stream.push(toMessagePayload(clusterId, topic, p, message, maxPayload));
+        const payload = toMessagePayload(clusterId, topic, p, message, maxPayload);
+        if (payload.schemaId !== undefined && message.value) {
+          // Awaiting here is fine: schemas are compiled once, and failures degrade to `decoded.error`.
+          payload.decoded = await this.manager.schemaDecoder(clusterId)?.decode(message.value);
+        }
+        stream.push(payload);
       },
     });
   }
@@ -354,5 +364,60 @@ export class ConsumerService {
   /** Closes every active stream (used on shutdown and when a cluster is removed). */
   async closeAll(): Promise<void> {
     await Promise.allSettled([...this.active].map((s) => s.close("closed")));
+    await Promise.allSettled([...this.deletions]);
+  }
+
+  private trackDeletion(groupId: string): void {
+    const p = this.deleteGroupWithRetry(groupId).finally(() => {
+      this.deletions.delete(p);
+      this.ownedGroups.delete(groupId);
+    });
+    this.deletions.add(p);
+  }
+
+  /**
+   * Deletes `kafka-nexus-tail-*` groups that no live stream of THIS process owns and that have no members.
+   * They are left behind when a daemon is killed mid-stream and otherwise linger until Kafka expires them.
+   * Returns how many were removed.
+   */
+  async sweepOrphanedGroups(): Promise<number> {
+    const admin = await this.manager.getAdminClient(this.clusterId);
+    const { groups } = await admin.listGroups();
+    const candidates = groups
+      .map((g) => g.groupId)
+      .filter((id) => id.startsWith(TAIL_GROUP_PREFIX) && !this.ownedGroups.has(id));
+    if (candidates.length === 0) return 0;
+    const { groups: described } = await admin.describeGroups(candidates);
+    // Only members-free groups: another daemon may be tailing right now, and its groups have members.
+    const orphans = described
+      .filter((g) => g.members.length === 0 && (g.state === "Empty" || g.state === "Dead"))
+      .map((g) => g.groupId);
+    if (orphans.length === 0) return 0;
+    const res = await admin.deleteGroups(orphans);
+    return res.filter((r) => r.errorCode === 0).length;
+  }
+
+  /**
+   * DeleteGroups reports per-group failures as error codes, not exceptions. Right after a consumer leaves, the
+   * coordinator can still see it (GROUP_NOT_EMPTY) or be loading (COORDINATOR_LOAD_IN_PROGRESS / NOT_COORDINATOR),
+   * so retry briefly. Groups that never got a member (or were already removed) count as done.
+   */
+  private async deleteGroupWithRetry(groupId: string): Promise<void> {
+    const RETRIABLE = new Set([14, 15, 16, 68]); // LOAD_IN_PROGRESS, COORDINATOR_NOT_AVAILABLE, NOT_COORDINATOR, GROUP_NOT_EMPTY
+    const GONE = new Set([0, 69]); // NONE, GROUP_ID_NOT_FOUND
+    for (let attempt = 0; attempt < 20; attempt++) {
+      try {
+        const res = await this.manager.getAdminClient(this.clusterId).then((a) => a.deleteGroups([groupId]));
+        const code = res[0]?.errorCode ?? 0;
+        if (GONE.has(code)) return;
+        if (!RETRIABLE.has(code)) {
+          this.logger.debug("could not delete ephemeral group", { cluster: this.clusterId, errorCode: code });
+          return;
+        }
+      } catch {
+        return; // admin connection unavailable: nothing more we can do; the group expires on its own
+      }
+      await new Promise((r) => setTimeout(r, this.manager.settleDelayMs * 2));
+    }
   }
 }

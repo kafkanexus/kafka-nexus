@@ -1,14 +1,17 @@
 import { useMemo, useState } from "react";
 import { useNavigate } from "react-router-dom";
-import { Input, TopicTable } from "@kafka-nexus/ui-components";
+import { Button, Input, TopicTable } from "@kafka-nexus/ui-components";
+import { CreateTopicForm } from "../components/create-topic-form";
 import { QueryBoundary } from "../components/query-boundary";
 import { useCluster } from "../lib/cluster-context";
-import { useTopics } from "../lib/queries";
+import { useAbilities, useTopics } from "../lib/queries";
 
 export function TopicsPage() {
   const { clusterId } = useCluster();
   const query = useTopics(clusterId);
   const navigate = useNavigate();
+  const { canAdmin } = useAbilities();
+  const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState("");
   const [showInternal, setShowInternal] = useState(false);
   const rows = useMemo(
@@ -36,7 +39,13 @@ export function TopicsPage() {
         <span className="ml-auto text-xs text-muted-foreground">
           {query.data ? `${rows.length} of ${query.data.length}` : ""}
         </span>
+        {canAdmin && !creating && (
+          <Button size="sm" variant="primary" onClick={() => setCreating(true)}>
+            New topic
+          </Button>
+        )}
       </div>
+      {creating && <CreateTopicForm onDone={() => setCreating(false)} />}
       <QueryBoundary query={query} label="Loading topics…">
         {() => (
           <TopicTable topics={rows} onSelect={(t) => navigate(`/topics/${encodeURIComponent(t.name)}`)} />

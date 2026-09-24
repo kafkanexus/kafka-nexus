@@ -152,7 +152,9 @@ export function MessageViewer({
                     <span className="w-8 shrink-0 text-right">p{m.partition}</span>
                     <span className="w-20 shrink-0 text-right text-muted-foreground">@{m.offset}</span>
                     <span className="w-32 shrink-0 truncate text-primary">{oneLine(m.key)}</span>
-                    <span className="min-w-0 flex-1 truncate">{oneLine(m.value)}</span>
+                    <span className="min-w-0 flex-1 truncate">
+                      {m.decoded?.json ? m.decoded.json.replace(/\s+/g, " ") : oneLine(m.value)}
+                    </span>
                   </div>
                 );
               })}
@@ -166,7 +168,10 @@ export function MessageViewer({
 }
 
 export function MessageDetail({ message }: { message: KafkaMessagePayload }) {
-  const value = formatMessageData(message.value, message.valueFormat);
+  const [view, setView] = useState<"decoded" | "raw">("decoded");
+  const decoded = message.decoded;
+  const showDecoded = view === "decoded" && !!decoded?.json;
+  const value = showDecoded ? decoded!.json! : formatMessageData(message.value, message.valueFormat);
   const copy = () => {
     try {
       void navigator.clipboard?.writeText(value);
@@ -186,6 +191,34 @@ export function MessageDetail({ message }: { message: KafkaMessagePayload }) {
         <span className="text-muted-foreground">{message.timestamp}</span>
         <StatusBadge tone="info">{message.valueFormat}</StatusBadge>
         {message.schemaId !== undefined && <StatusBadge>schema #{message.schemaId}</StatusBadge>}
+        {decoded?.json && <StatusBadge tone="success">decoded · {decoded.format}</StatusBadge>}
+        {decoded?.json && (
+          <span
+            role="group"
+            aria-label="Value view"
+            className="inline-flex overflow-hidden rounded border border-input"
+          >
+            {(["decoded", "raw"] as const).map((v) => (
+              <button
+                key={v}
+                type="button"
+                aria-pressed={view === v}
+                onClick={() => setView(v)}
+                className={cn(
+                  "px-2 py-0.5 capitalize",
+                  view === v ? "bg-primary text-primary-foreground" : "hover:bg-muted",
+                )}
+              >
+                {v}
+              </button>
+            ))}
+          </span>
+        )}
+        {decoded?.error && (
+          <StatusBadge tone="warning" title={decoded.error}>
+            decode failed
+          </StatusBadge>
+        )}
         {message.value?.truncated && (
           <StatusBadge tone="warning">truncated ({formatBytes(message.value.sizeBytes)} total)</StatusBadge>
         )}

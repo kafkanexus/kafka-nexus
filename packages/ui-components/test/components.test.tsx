@@ -10,6 +10,7 @@ import {
   LoadingState,
   MessageViewer,
   PartitionTable,
+  Sparkline,
   TopicTable,
   formatCount,
   formatMessageData,
@@ -220,5 +221,48 @@ describe("MessageViewer", () => {
     render(<MessageViewer messages={[msg(1)]} follow onFollowChange={onFollow} />);
     await userEvent.click(screen.getByRole("button", { name: "Follow" }));
     expect(onFollow).toHaveBeenCalledWith(false);
+  });
+});
+
+describe("decoded values and sparkline", () => {
+  it("shows decoded JSON by default with a raw toggle, and surfaces decode failures", async () => {
+    const decoded = msg(1, {
+      schemaId: 5,
+      valueFormat: "binary",
+      value: { encoding: "base64", data: "AAAABQ==", sizeBytes: 4, truncated: false },
+      decoded: { format: "avro", schemaId: 5, json: '{\n  "id": 1\n}' },
+    });
+    const failed = msg(2, {
+      schemaId: 6,
+      decoded: { format: "avro", schemaId: 6, error: "Payload does not match schema #6" },
+    });
+    render(<MessageViewer messages={[decoded, failed]} follow={false} onFollowChange={() => {}} />);
+    expect(screen.getAllByRole("option")[0]).toHaveTextContent('{ "id": 1 }'); // list preview uses the decoded value
+    await userEvent.click(screen.getAllByRole("option")[0]!);
+    const detail = screen.getByRole("region", { name: "Message detail" });
+    expect(detail).toHaveTextContent("decoded · avro");
+    expect(detail).toHaveTextContent('"id": 1');
+    await userEvent.click(within(detail).getByRole("button", { name: "raw" }));
+    expect(detail).toHaveTextContent("AAAABQ==");
+    await userEvent.click(screen.getAllByRole("option")[1]!);
+    expect(screen.getByText("decode failed")).toHaveAttribute("title", "Payload does not match schema #6");
+  });
+
+  it("Sparkline summarizes the series accessibly and handles too little data", () => {
+    const { rerender } = render(<Sparkline label="Total lag" points={[{ t: 0, value: 5 }]} />);
+    expect(screen.getByText(/collecting data/)).toBeInTheDocument();
+    rerender(
+      <Sparkline
+        label="Total lag"
+        points={[
+          { t: 0, value: 5 },
+          { t: 1, value: 50 },
+          { t: 2, value: 20 },
+        ]}
+      />,
+    );
+    expect(
+      screen.getByRole("img", { name: "Total lag: latest 20, min 5, max 50 over 3 samples" }),
+    ).toBeInTheDocument();
   });
 });

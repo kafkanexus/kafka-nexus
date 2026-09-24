@@ -4,6 +4,7 @@ import {
   type AdminService,
   type ConsumerService,
   type KafkaClientManager,
+  type ProducerService,
 } from "@kafka-nexus/core";
 import type { PublicClusterConfig } from "@kafka-nexus/shared-dto";
 import { KAFKA_MANAGER } from "../kafka/kafka.module";
@@ -37,6 +38,10 @@ export class ClusterService {
 
   consumers(clusterId?: string): ConsumerService {
     return this.manager.consumers(this.resolve(clusterId));
+  }
+
+  producer(clusterId?: string): ProducerService {
+    return this.manager.producer(this.resolve(clusterId));
   }
 
   schemaRegistry(clusterId?: string) {

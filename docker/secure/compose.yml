@@ -1,0 +1,25 @@
+# Secured single-node Kafka (SASL_SSL on :9093, SASL_PLAINTEXT on :9094, ACL authorizer enabled).
+#   ./docker/secure/gen-certs.sh
+#   docker compose -f docker/secure/compose.yml up -d
+#   ./docker/secure/setup.sh          # creates the SCRAM users
+# Users:  admin / admin-secret (super user)   alice / alice-secret (no permissions until ACLs are added)
+services:
+  kafka-secure:
+    image: apache/kafka:3.9.0
+    container_name: kafka-nexus-secure-kafka
+    hostname: kafka-secure
+    ports:
+      - "127.0.0.1:9093:9093"
+      - "127.0.0.1:9094:9094"
+    volumes:
+      - ./config:/mnt/shared/config:ro
+      - ./certs:/certs:ro
+    healthcheck:
+      test:
+        [
+          "CMD-SHELL",
+          "/opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka-secure:9092 --list >/dev/null 2>&1",
+        ]
+      interval: 5s
+      timeout: 10s
+      retries: 30

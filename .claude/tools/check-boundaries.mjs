@@ -20,13 +20,15 @@ const ALLOWED = {
   "@kafka-nexus/daemon-server": ["@kafka-nexus/core", "@kafka-nexus/shared-dto"],
   "@kafka-nexus/web-ui": ["@kafka-nexus/shared-dto", "@kafka-nexus/ui-components"],
   "kafka-nexus-vscode": ["@kafka-nexus/shared-dto"],
+  // Test harness: seeds data through core and drives the built apps; nothing depends on it.
+  "@kafka-nexus/e2e": ["@kafka-nexus/core", "@kafka-nexus/shared-dto"],
 };
 const DEV_OK = new Set(["@kafka-nexus/config"]);
 const KAFKA_CLIENTS = ["kafkajs", "@confluentinc/kafka-javascript", "node-rdkafka"];
 const KAFKA_OWNERS = new Set(["@kafka-nexus/core"]);
 
 const problems = [];
-for (const dir of ["apps", "packages"]) {
+for (const dir of ["apps", "packages", "."]) {
   for (const name of readdirSync(join(root, dir))) {
     const file = join(root, dir, name, "package.json");
     if (!existsSync(file)) continue;

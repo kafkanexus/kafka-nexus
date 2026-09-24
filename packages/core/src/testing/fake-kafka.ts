@@ -25,6 +25,8 @@ interface FakeRecord {
 
 interface FakeTopic {
   replicationFactor: number;
+  /** Optional explicit replica lists per partition (set by reassignments); default is [1..RF]. */
+  replicas: Array<number[] | undefined>;
   partitions: FakeRecord[][];
   low: number[];
   configs: Map<string, FakeConfigEntry>;
@@ -56,7 +58,46 @@ function namedError(name: string, message: string, extra: Record<string, unknown
 
 export class FakeKafkaCluster {
   readonly clusterId = "fake-cluster-id";
-  readonly brokers = [{ nodeId: 1, host: "broker-1", port: 9092 }];
+  brokers = [{ nodeId: 1, host: "broker-1", port: 9092 }];
+  /** After createPartitions, the next N offset reads fail with NOT_LEADER_FOR_PARTITION (leader-election window). */
+  leaderElectionDelay = 0;
+  /**
+   * Emulates asynchronous metadata propagation on multi-broker clusters: after a create/alter/delete, the next
+   * N reads that touch the topic still see the OLD state (topic missing / old configs / topic still listed).
+   */
+  propagationDelay = 0;
+  /** Make the next createTopics create the topic but answer `false` (as KafkaJS does after a retried request). */
+  createReturnsFalseOnce = false;
+  readonly hidden = new Map<string, number>();
+  readonly zombies = new Map<string, number>();
+  readonly staleConfigs = new Map<string, { entries: Map<string, FakeConfigEntry>; remaining: number }>();
+  /** True (and consumes one read) while `topic` should still look missing. */
+  isHidden(topic: string): boolean {
+    const n = this.hidden.get(topic);
+    if (!n) return false;
+    this.hidden.set(topic, n - 1);
+    return true;
+  }
+  /** The next N deleteGroups calls answer GROUP_NOT_EMPTY (68), as a real coordinator can right after LeaveGroup. */
+  groupDeleteFailures = 0;
+  /** Set false to emulate a broker without an authorizer (ACL calls fail with SECURITY_DISABLED). */
+  aclsEnabled = true;
+  readonly acls: Array<Record<string, number | string>> = [];
+  /** Reassignments to report as in progress. */
+  reassigning: Array<{
+    topic: string;
+    partitionIndex: number;
+    replicas: number[];
+    addingReplicas: number[];
+    removingReplicas: number[];
+  }> = [];
+  readonly produced: Array<{
+    topic: string;
+    partition: number;
+    key: Buffer | null;
+    value: Buffer | null;
+    headers: Record<string, Buffer | string>;
+  }> = [];
   readonly topics = new Map<string, FakeTopic>();
   readonly groups = new Map<string, FakeGroup>();
   readonly consumers = new Set<FakeConsumer>();
@@ -91,6 +132,7 @@ export class FakeKafkaCluster {
     for (const [k, v] of Object.entries(opts.configs ?? {})) configs.set(k, { value: v, source: 1 });
     this.topics.set(name, {
       replicationFactor: opts.replicationFactor ?? 1,
+      replicas: [],
       partitions: Array.from({ length: n }, () => []),
       low: Array.from({ length: n }, () => 0),
       configs,
@@ -148,6 +190,7 @@ export class FakeKafkaCluster {
     return {
       admin: () => new FakeAdmin(this),
       consumer: (cfg: { groupId: string }) => new FakeConsumer(this, cfg.groupId),
+      producer: () => new FakeProducer(this),
     } as unknown as Kafka;
   }
 }
@@ -167,12 +210,19 @@ class FakeAdmin {
   }
   async listTopics() {
     this.c.guard("listTopics");
-    return [...this.c.topics.keys()];
+    const names = [...this.c.topics.keys()].filter((n) => !this.c.isHidden(n));
+    for (const [z, n] of this.c.zombies) {
+      if (n > 0) {
+        names.push(z);
+        this.c.zombies.set(z, n - 1);
+      }
+    }
+    return names;
   }
   async fetchTopicMetadata({ topics }: { topics?: string[] } = {}) {
     this.c.guard("fetchTopicMetadata");
     const names = topics ?? [...this.c.topics.keys()];
-    const found = names.filter((n) => this.c.topics.has(n));
+    const found = names.filter((n) => this.c.topics.has(n) && !this.c.isHidden(n));
     if (topics && found.length === 0) {
       throw namedError("KafkaJSProtocolError", "This server does not host this topic-partition", {
         type: "UNKNOWN_TOPIC_OR_PARTITION",
@@ -188,8 +238,8 @@ class FakeAdmin {
             partitionErrorCode: 0,
             partitionId,
             leader: 1,
-            replicas: Array.from({ length: t.replicationFactor }, (_, i) => i + 1),
-            isr: Array.from({ length: t.replicationFactor }, (_, i) => i + 1),
+            replicas: t.replicas[partitionId] ?? Array.from({ length: t.replicationFactor }, (_, i) => i + 1),
+            isr: t.replicas[partitionId] ?? Array.from({ length: t.replicationFactor }, (_, i) => i + 1),
             offlineReplicas: [],
           })),
         };
@@ -198,6 +248,11 @@ class FakeAdmin {
   }
   async fetchTopicOffsets(topic: string) {
     this.c.guard("fetchTopicOffsets");
+    if (this.c.isHidden(topic))
+      throw namedError("KafkaJSProtocolError", "This server does not host this topic-partition", {
+        type: "UNKNOWN_TOPIC_OR_PARTITION",
+        code: 3,
+      });
     this.targets.add(topic);
     // A metadata refresh covering a target that no longer exists fails for the whole client.
     for (const target of this.targets) {
@@ -223,7 +278,7 @@ class FakeAdmin {
       throttleTime: 0,
       resources: resources.map((r) => {
         const t = this.c.topics.get(r.name);
-        if (!t) {
+        if (!t || this.c.isHidden(r.name)) {
           return {
             configEntries: [],
             errorCode: 3,
@@ -237,7 +292,7 @@ class FakeAdmin {
           errorMessage: "",
           resourceName: r.name,
           resourceType: 2,
-          configEntries: [...t.configs].map(([configName, e]) => ({
+          configEntries: [...this.staleView(r.name, t.configs)].map(([configName, e]) => ({
             configName,
             configValue: e.sensitive ? null : e.value,
             isDefault: e.source === 5,
@@ -249,6 +304,12 @@ class FakeAdmin {
         };
       }),
     };
+  }
+  private staleView(topic: string, current: Map<string, FakeConfigEntry>): Map<string, FakeConfigEntry> {
+    const s = this.c.staleConfigs.get(topic);
+    if (!s || s.remaining <= 0) return current;
+    s.remaining--;
+    return s.entries;
   }
   async alterConfigs({
     validateOnly,
@@ -265,6 +326,12 @@ class FakeAdmin {
       const entries = Object.fromEntries(r.configEntries.map((e) => [e.name, e.value]));
       this.c.alterCalls.push({ validateOnly: !!validateOnly, topic: r.name, entries });
       if (validateOnly) continue;
+      if (this.c.propagationDelay > 0) {
+        this.c.staleConfigs.set(r.name, {
+          entries: new Map([...t.configs].map(([k, v]) => [k, { ...v }])),
+          remaining: this.c.propagationDelay,
+        });
+      }
       // Legacy AlterConfigs semantics: overrides not present in the request are reset to default.
       for (const [k, e] of t.configs) {
         if (e.source === 1) t.configs.set(k, { value: DEFAULT_TOPIC_CONFIGS[k] ?? e.value, source: 5 });
@@ -272,6 +339,168 @@ class FakeAdmin {
       for (const [k, v] of Object.entries(entries)) t.configs.set(k, { value: v, source: 1 });
     }
     return { resources: [] };
+  }
+  async createTopics({
+    topics,
+  }: {
+    topics: Array<{
+      topic: string;
+      numPartitions?: number;
+      replicationFactor?: number;
+      configEntries?: Array<{ name: string; value: string }>;
+    }>;
+  }) {
+    this.c.guard("createTopics");
+    let created = false;
+    for (const t of topics) {
+      if (this.c.topics.has(t.topic)) continue;
+      if ((t.replicationFactor ?? 1) > this.c.brokers.length) {
+        throw namedError(
+          "KafkaJSProtocolError",
+          "Replication factor is larger than the number of available brokers",
+          { type: "INVALID_REPLICATION_FACTOR" },
+        );
+      }
+      this.c.addTopic(t.topic, {
+        partitions: t.numPartitions,
+        replicationFactor: t.replicationFactor,
+        configs: Object.fromEntries((t.configEntries ?? []).map((e) => [e.name, e.value])),
+      });
+      if (this.c.propagationDelay > 0) this.c.hidden.set(t.topic, this.c.propagationDelay);
+      created = true;
+    }
+    if (this.c.createReturnsFalseOnce) {
+      this.c.createReturnsFalseOnce = false;
+      return false;
+    }
+    return created;
+  }
+  async deleteTopics({ topics }: { topics: string[] }) {
+    this.c.guard("deleteTopics");
+    for (const t of topics) {
+      this.c.topics.delete(t);
+      if (this.c.propagationDelay > 0) this.c.zombies.set(t, this.c.propagationDelay);
+    }
+  }
+  async createPartitions({ topicPartitions }: { topicPartitions: Array<{ topic: string; count: number }> }) {
+    this.c.guard("createPartitions");
+    for (const { topic, count } of topicPartitions) {
+      const t = this.c.topics.get(topic);
+      if (!t)
+        throw namedError("KafkaJSProtocolError", "unknown topic", { type: "UNKNOWN_TOPIC_OR_PARTITION" });
+      if (count <= t.partitions.length)
+        throw namedError("KafkaJSProtocolError", "Topic already has that many partitions", {
+          type: "INVALID_PARTITIONS",
+        });
+      while (t.partitions.length < count) {
+        t.partitions.push([]);
+        t.low.push(0);
+      }
+      for (let i = 0; i < this.c.leaderElectionDelay; i++) {
+        this.c.failNext(
+          "fetchTopicOffsets",
+          namedError("KafkaJSProtocolError", "This server is not the leader for that topic-partition", {
+            type: "NOT_LEADER_FOR_PARTITION",
+            retriable: true,
+          }),
+        );
+      }
+    }
+  }
+  async alterPartitionReassignments({
+    topics,
+  }: {
+    topics: Array<{ topic: string; partitionAssignment: Array<{ partition: number; replicas: number[] }> }>;
+  }) {
+    this.c.guard("alterPartitionReassignments");
+    for (const { topic, partitionAssignment } of topics) {
+      const t = this.c.topics.get(topic);
+      if (!t)
+        throw namedError("KafkaJSProtocolError", "unknown topic", { type: "UNKNOWN_TOPIC_OR_PARTITION" });
+      for (const a of partitionAssignment) t.replicas[a.partition] = a.replicas;
+    }
+  }
+  async listPartitionReassignments({ topics }: { topics?: Array<{ topic: string }> } = {}) {
+    this.c.guard("listPartitionReassignments");
+    const wanted = topics?.map((t) => t.topic);
+    const byTopic = new Map<string, typeof this.c.reassigning>();
+    for (const r of this.c.reassigning) {
+      if (wanted && !wanted.includes(r.topic)) continue;
+      byTopic.set(r.topic, [...(byTopic.get(r.topic) ?? []), r]);
+    }
+    return {
+      topics: [...byTopic].map(([topic, parts]) => ({
+        topic,
+        partitions: parts.map((p) => ({
+          partitionIndex: p.partitionIndex,
+          replicas: p.replicas,
+          addingReplicas: p.addingReplicas,
+          removingReplicas: p.removingReplicas,
+        })),
+      })),
+    };
+  }
+  private aclMatches(a: Record<string, number | string>, f: Record<string, unknown>) {
+    const eq = (x: unknown, y: unknown, any = 1) => y === undefined || y === any || x === y;
+    return (
+      eq(a.resourceType, f.resourceType) &&
+      eq(a.resourceName, f.resourceName) &&
+      eq(a.principal, f.principal) &&
+      eq(a.operation, f.operation) &&
+      eq(a.permissionType, f.permissionType)
+    );
+  }
+  async describeAcls(filter: Record<string, unknown>) {
+    this.c.guard("describeAcls");
+    if (!this.c.aclsEnabled)
+      throw namedError("KafkaJSProtocolError", "No Authorizer is configured on the broker", {
+        type: "SECURITY_DISABLED",
+      });
+    const groups = new Map<string, Array<Record<string, number | string>>>();
+    for (const a of this.c.acls.filter((x) => this.aclMatches(x, filter))) {
+      const k = `${a.resourceType}|${a.resourceName}|${a.resourcePatternType}`;
+      groups.set(k, [...(groups.get(k) ?? []), a]);
+    }
+    return {
+      throttleTime: 0,
+      errorCode: 0,
+      errorMessage: null,
+      resources: [...groups.values()].map((list) => ({
+        resourceType: list[0]!.resourceType,
+        resourceName: list[0]!.resourceName,
+        resourcePatternType: list[0]!.resourcePatternType,
+        acls: list.map((a) => ({
+          principal: a.principal,
+          host: a.host,
+          operation: a.operation,
+          permissionType: a.permissionType,
+        })),
+      })),
+    };
+  }
+  async createAcls({ acl }: { acl: Array<Record<string, number | string>> }) {
+    this.c.guard("createAcls");
+    if (!this.c.aclsEnabled)
+      throw namedError("KafkaJSProtocolError", "No Authorizer is configured on the broker", {
+        type: "SECURITY_DISABLED",
+      });
+    this.c.acls.push(...acl);
+    return true;
+  }
+  async deleteAcls({ filters }: { filters: Array<Record<string, unknown>> }) {
+    this.c.guard("deleteAcls");
+    if (!this.c.aclsEnabled)
+      throw namedError("KafkaJSProtocolError", "No Authorizer is configured on the broker", {
+        type: "SECURITY_DISABLED",
+      });
+    return {
+      throttleTime: 0,
+      filterResponses: filters.map((f) => {
+        const matching = this.c.acls.filter((a) => this.aclMatches(a, f));
+        for (const m of matching) this.c.acls.splice(this.c.acls.indexOf(m), 1);
+        return { errorCode: 0, errorMessage: null, matchingAcls: matching };
+      }),
+    };
   }
   async listGroups() {
     this.c.guard("listGroups");
@@ -308,6 +537,10 @@ class FakeAdmin {
     }));
   }
   async deleteGroups(ids: string[]) {
+    if (this.c.groupDeleteFailures > 0) {
+      this.c.groupDeleteFailures--;
+      return ids.map((groupId) => ({ groupId, errorCode: 68 }));
+    }
     for (const id of ids) this.c.groups.delete(id);
     return ids.map((groupId) => ({ groupId, errorCode: 0 }));
   }
@@ -429,5 +662,78 @@ export class FakeConsumer {
   /** Test helper: simulate KafkaJS's crash event. */
   crash(error: Error) {
     this.emit(this.events.CRASH, { error, groupId: this.groupId, restart: false });
+  }
+}
+
+export class FakeProducer {
+  connected = false;
+  /** Mirrors KafkaJS: every topic ever sent to stays a metadata target, so a later-deleted one breaks the producer. */
+  private readonly targets = new Set<string>();
+  constructor(private readonly c: FakeKafkaCluster) {}
+  async connect() {
+    this.c.guard("producer.connect");
+    this.connected = true;
+  }
+  async disconnect() {
+    this.connected = false;
+  }
+  async send({
+    topic,
+    messages,
+  }: {
+    topic: string;
+    acks?: number;
+    messages: Array<{
+      key?: Buffer | null;
+      value?: Buffer | null;
+      headers?: Record<string, Buffer | string>;
+      partition?: number;
+    }>;
+  }) {
+    this.c.guard("producer.send");
+    this.targets.add(topic);
+    for (const target of this.targets) {
+      if (!this.c.topics.has(target) || this.c.isHidden(target)) {
+        throw namedError("KafkaJSProtocolError", "This server does not host this topic-partition", {
+          type: "UNKNOWN_TOPIC_OR_PARTITION",
+          code: 3,
+        });
+      }
+    }
+    const t = this.c.topics.get(topic);
+    if (!t)
+      throw namedError("KafkaJSProtocolError", "This server does not host this topic-partition", {
+        type: "UNKNOWN_TOPIC_OR_PARTITION",
+      });
+    return messages.map((m, i) => {
+      const partition =
+        m.partition ??
+        (m.key
+          ? [...m.key].reduce((h, b) => (h * 31 + b) >>> 0, 7) % t.partitions.length
+          : i % t.partitions.length);
+      if (!t.partitions[partition])
+        throw namedError("KafkaJSProtocolError", "unknown partition", { type: "UNKNOWN_TOPIC_OR_PARTITION" });
+      const offset = this.c.high(topic, partition);
+      this.c.produce(topic, partition, {
+        key: m.key,
+        value: m.value,
+        headers: Object.fromEntries(Object.entries(m.headers ?? {}).map(([k, v]) => [k, v.toString()])),
+      });
+      this.c.produced.push({
+        topic,
+        partition,
+        key: m.key ?? null,
+        value: m.value ?? null,
+        headers: m.headers ?? {},
+      });
+      return {
+        topicName: topic,
+        partition,
+        errorCode: 0,
+        baseOffset: String(offset),
+        logAppendTime: "-1",
+        logStartOffset: "0",
+      };
+    });
   }
 }

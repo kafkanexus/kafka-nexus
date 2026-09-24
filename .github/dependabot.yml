@@ -1,0 +1,16 @@
+version: 2
+updates:
+  - package-ecosystem: npm
+    directory: /
+    schedule: { interval: weekly }
+    open-pull-requests-limit: 10
+    groups:
+      nest: { patterns: ["@nestjs/*"] }
+      testing: { patterns: ["vitest*", "@vitest/*", "@playwright/*", "@testing-library/*", "jsdom"] }
+      lint: { patterns: ["eslint*", "@eslint/*", "typescript-eslint", "prettier", "globals"] }
+  - package-ecosystem: github-actions
+    directory: /
+    schedule: { interval: weekly }
+  - package-ecosystem: docker
+    directory: /
+    schedule: { interval: weekly }

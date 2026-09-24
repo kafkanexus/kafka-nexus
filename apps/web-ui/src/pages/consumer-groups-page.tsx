@@ -4,13 +4,15 @@ import {
   EmptyState,
   LagIndicator,
   LoadingState,
+  Sparkline,
   StatusBadge,
+  formatCount,
   type Column,
 } from "@kafka-nexus/ui-components";
 import type { ConsumerGroupLag, ConsumerGroupSummary, PartitionLag } from "@kafka-nexus/shared-dto";
 import { QueryBoundary } from "../components/query-boundary";
 import { useCluster } from "../lib/cluster-context";
-import { useConsumerGroup, useConsumerGroups } from "../lib/queries";
+import { useConsumerGroup, useConsumerGroups, useLagHistory } from "../lib/queries";
 import { useConsumerLagStream } from "../realtime/realtime-provider";
 
 const lagColumns: Column<PartitionLag>[] = [
@@ -52,6 +54,7 @@ function GroupDetail({ groupId }: { groupId: string }) {
   const { clusterId } = useCluster();
   const details = useConsumerGroup(clusterId, groupId);
   const live = useConsumerLagStream(clusterId, groupId);
+  const history = useLagHistory(clusterId, groupId);
   return (
     <QueryBoundary query={details} label="Loading group…">
       {(g) => {
@@ -68,6 +71,14 @@ function GroupDetail({ groupId }: { groupId: string }) {
               <span className="text-xs text-muted-foreground">
                 {g.protocolType} · {g.protocol || "no protocol"} · {g.members.length} members
               </span>
+              {history.data && history.data.points.length >= 2 && (
+                <Sparkline
+                  className="ml-auto"
+                  label="Total lag (recent)"
+                  points={history.data.points}
+                  format={(v) => formatCount(v)}
+                />
+              )}
               {lag && (
                 <span className="ml-auto flex items-center gap-2 text-sm">
                   Total lag <LagIndicator lag={lag.totalLag} />

@@ -1,0 +1,72 @@
+name: Integration (real clusters)
+
+# Heavier validation against real infrastructure: a SASL/TLS/ACL-secured broker (incl. OAuth), a 3-broker cluster
+# (replication, reassignment, broker outage) and a Schema Registry. Runs on main, nightly, and on demand.
+on:
+  push:
+    branches: [main]
+  schedule:
+    - cron: "17 3 * * *"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+env:
+  HUSKY: "0"
+
+jobs:
+  secured-kafka:
+    name: secured Kafka (SASL_SSL, SCRAM, PLAIN, OAUTHBEARER, ACLs)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - run: pnpm install --frozen-lockfile && pnpm build
+      - run: ./docker/secure/gen-certs.sh
+      - run: docker compose -f docker/secure/compose.yml up -d
+      - run: ./docker/secure/setup.sh
+      - run: node .claude/tools/verify-secure.mjs
+      - if: failure()
+        run: docker logs kafka-nexus-secure-kafka | tail -80
+
+  multi-broker:
+    name: 3-broker cluster (RF=3, reassignment, broker outage)
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - run: pnpm install --frozen-lockfile && pnpm build
+      - run: docker compose -f docker/cluster/compose.yml up -d
+      - name: Wait for the cluster
+        run: for i in $(seq 1 60); do docker exec kafka-nexus-cluster-1 /opt/kafka/bin/kafka-topics.sh --bootstrap-server kafka-1:9092 --list >/dev/null 2>&1 && break; sleep 3; done
+      - name: Start the daemon and verify
+        run: |
+          (cd apps/daemon-server && KAFKA_BROKERS=localhost:19092,localhost:19093,localhost:19094 NEXUS_PORT=4400 NEXUS_API_TOKEN=ci-cluster-token-0123456789 NEXUS_METRICS_INTERVAL_MS=0 node dist/main.js &)
+          sleep 8
+          NEXUS_URL=http://127.0.0.1:4400 NEXUS_API_TOKEN=ci-cluster-token-0123456789 KAFKA_BROKERS=localhost:19092,localhost:19093,localhost:19094 VERIFY_RF=3 VERIFY_STOP_CONTAINER=kafka-nexus-cluster-3 node .claude/tools/verify-daemon.mjs
+
+  schema-registry:
+    name: Schema Registry (Avro, Protobuf, JSON Schema decoding)
+    runs-on: ubuntu-latest
+    timeout-minutes: 25
+    steps:
+      - uses: actions/checkout@v4
+      - uses: pnpm/action-setup@v4
+      - uses: actions/setup-node@v4
+        with: { node-version-file: .nvmrc, cache: pnpm }
+      - run: pnpm install --frozen-lockfile && pnpm build
+      - run: docker compose -f docker/registry/compose.yml up -d
+      - name: Wait for the registry
+        run: for i in $(seq 1 60); do curl -sf localhost:8081/subjects >/dev/null && break; sleep 3; done
+      - name: Start the daemon and verify
+        run: |
+          (cd apps/daemon-server && KAFKA_BROKERS=localhost:9092 SCHEMA_REGISTRY_URL=http://localhost:8081 NEXUS_PORT=4600 NEXUS_API_TOKEN=ci-registry-token-0123456789 NEXUS_METRICS_INTERVAL_MS=0 node dist/main.js &)
+          sleep 8
+          NEXUS_URL=http://127.0.0.1:4600 NEXUS_API_TOKEN=ci-registry-token-0123456789 KAFKA_BROKERS=localhost:9092 VERIFY_REGISTRY=http://localhost:8081 node .claude/tools/verify-daemon.mjs

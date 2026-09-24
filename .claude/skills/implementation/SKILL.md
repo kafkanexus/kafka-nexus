@@ -20,5 +20,9 @@ description: How to build, run and change Kafka Nexus safely on this machine: No
 - Daemon tests run under esbuild without decorator metadata: keep explicit `@Inject(...)` on every Nest constructor parameter.
 - `FakeKafkaCluster` lives in `@kafka-nexus/core/testing` (a separate tsup entry). If you add fake behaviour, rebuild core before the daemon tests see it.
 - Vite dev proxies to `NEXUS_DAEMON_URL` (default `http://127.0.0.1:4000`).
-- zsh: an unmatched glob aborts the whole command; quote globs or use `find`.
+- zsh: an unmatched glob aborts the whole command (it has silently skipped cleanups); use `find … -delete`.
+- `pnpm install` can hang on an interactive prompt: use `CI=true pnpm install` (add `--no-frozen-lockfile` after changing dependencies).
+- Docker: if the CLI's active context is a stopped Docker Desktop, use `DOCKER_CONTEXT=default` per command (don't change the user's global context). Image pulls can time out: retry.
+- Scripted multi-line text replacements silently no-op after Prettier reflows a file: use a helper that fails when the pattern is missing, and re-read the file.
+- Real-Kafka work: `docker/` has plain, secure (`gen-certs.sh`, `setup.sh`), 3-broker and Schema Registry stacks (ports 9092, 9093/9094, 19092-19094, 8081). Stop one stack before starting another that shares a port.
 - The daemon loads `.env` from the repo root or its own directory (real env vars win). Never print or commit `.env`.

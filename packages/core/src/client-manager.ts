@@ -10,7 +10,10 @@ import {
 import { AdminService } from "./admin-service.js";
 import { ConsumerService } from "./consumer-service.js";
 import { NexusError, scrubSecrets, toNexusError } from "./errors.js";
+import { createOAuthTokenProvider } from "./oauth.js";
+import { ProducerService } from "./producer-service.js";
 import { noopLogger, type NexusLogger } from "./logger.js";
+import { SchemaDecoder } from "./schema-decoder.js";
 import { SchemaRegistryClient } from "./schema-registry.js";
 
 export type KafkaFactory = (config: ClusterConfig, logger: NexusLogger) => Kafka;
@@ -21,6 +24,11 @@ export interface KafkaClientManagerOptions {
   kafkaFactory?: KafkaFactory;
   /** Upper bound for a single health probe. */
   healthTimeoutMs?: number;
+  /**
+   * Pause between polls while waiting for a change to become visible (topic created/deleted, config applied).
+   * Multi-broker clusters propagate metadata asynchronously, so reads right after a write can be stale.
+   */
+  settleDelayMs?: number;
 }
 
 interface ClusterEntry {
@@ -30,14 +38,23 @@ interface ClusterEntry {
   adminConnecting?: Promise<Admin>;
   adminService: AdminService;
   consumerService: ConsumerService;
+  producerService: ProducerService;
   registry?: SchemaRegistryClient;
+  decoder?: SchemaDecoder;
   secrets: string[];
   /** Replaced admin clients waiting out a grace period so in-flight operations can finish. */
   retired: Set<Admin>;
 }
 
 function collectSecrets(cfg: ClusterConfig): string[] {
-  return [cfg.sasl?.password, cfg.ssl?.passphrase, cfg.schemaRegistry?.auth?.password].filter(
+  const sasl = cfg.sasl;
+  const saslSecrets =
+    sasl?.mechanism === "oauthbearer"
+      ? [sasl.clientSecret]
+      : sasl?.mechanism === "aws"
+        ? [sasl.secretAccessKey, sasl.sessionToken]
+        : [sasl?.password];
+  return [...saslSecrets, cfg.ssl?.passphrase, cfg.schemaRegistry?.auth?.password].filter(
     (s): s is string => typeof s === "string" && s.length > 0,
   );
 }
@@ -60,7 +77,7 @@ export function buildKafkaConfig(cfg: ClusterConfig, logger: NexusLogger): Kafka
     clientId: cfg.clientId,
     brokers: cfg.bootstrapServers,
     ssl,
-    sasl: cfg.sasl as KafkaConfig["sasl"],
+    sasl: buildSasl(cfg),
     connectionTimeout: cfg.connectionTimeoutMs,
     requestTimeout: cfg.requestTimeoutMs,
     retry: { initialRetryTime: 300, retries: 3 },
@@ -79,6 +96,24 @@ export function buildKafkaConfig(cfg: ClusterConfig, logger: NexusLogger): Kafka
   };
 }
 
+function buildSasl(cfg: ClusterConfig): KafkaConfig["sasl"] {
+  const s = cfg.sasl;
+  if (!s) return undefined;
+  if (s.mechanism === "oauthbearer") {
+    return { mechanism: "oauthbearer", oauthBearerProvider: createOAuthTokenProvider(s) };
+  }
+  if (s.mechanism === "aws") {
+    return {
+      mechanism: "aws",
+      authorizationIdentity: s.authorizationIdentity,
+      accessKeyId: s.accessKeyId,
+      secretAccessKey: s.secretAccessKey,
+      sessionToken: s.sessionToken,
+    };
+  }
+  return s as KafkaConfig["sasl"]; // plain / scram-*: { mechanism, username, password }
+}
+
 const defaultFactory: KafkaFactory = (cfg, logger) => new Kafka(buildKafkaConfig(cfg, logger));
 
 /**
@@ -90,11 +125,13 @@ export class KafkaClientManager {
   private readonly logger: NexusLogger;
   private readonly factory: KafkaFactory;
   private readonly healthTimeoutMs: number;
+  readonly settleDelayMs: number;
 
   constructor(options: KafkaClientManagerOptions = {}) {
     this.logger = options.logger ?? noopLogger;
     this.factory = options.kafkaFactory ?? defaultFactory;
     this.healthTimeoutMs = options.healthTimeoutMs ?? 5000;
+    this.settleDelayMs = options.settleDelayMs ?? 300;
   }
 
   /** Validates and registers a cluster. Does not connect; connections are lazy and reused. */
@@ -124,9 +161,12 @@ export class KafkaClientManager {
         : undefined,
       adminService: undefined as unknown as AdminService,
       consumerService: undefined as unknown as ConsumerService,
+      producerService: undefined as unknown as ProducerService,
     };
+    if (entry.registry) entry.decoder = new SchemaDecoder(entry.registry);
     entry.adminService = new AdminService(this, config.id);
     entry.consumerService = new ConsumerService(this, config.id, this.logger);
+    entry.producerService = new ProducerService(this, config.id);
     this.clusters.set(config.id, entry);
     this.logger.info("cluster registered", { cluster: config.id });
     return toPublicClusterConfig(config);
@@ -166,9 +206,18 @@ export class KafkaClientManager {
     return this.entry(id).consumerService;
   }
 
+  producer(id: string): ProducerService {
+    return this.entry(id).producerService;
+  }
+
   /** Raw KafkaJS client, for services in this package. Not exposed beyond core. */
   getKafka(id: string): Kafka {
     return this.entry(id).kafka;
+  }
+
+  /** Decoder for Schema Registry-framed values; undefined when the cluster has no registry. */
+  schemaDecoder(id: string): SchemaDecoder | undefined {
+    return this.entry(id).decoder;
   }
 
   schemaRegistry(id: string): SchemaRegistryClient {
@@ -301,6 +350,7 @@ export class KafkaClientManager {
   async disconnect(id: string): Promise<void> {
     const e = this.entry(id);
     await e.consumerService.closeAll();
+    await e.producerService.disconnect();
     await this.resetAdmin(id);
     await this.closeRetired(e);
     this.logger.info("cluster disconnected", { cluster: id });

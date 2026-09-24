@@ -19,6 +19,27 @@ describe("toNexusError", () => {
     [new Error("weird"), "INTERNAL_ERROR"],
   ])("maps %s → %s", (err, code) => expect(toNexusError(err).code).toBe(code));
 
+  it("looks inside KafkaJSAggregateError (createTopics) for the real protocol error", () => {
+    const inner = kerr("KafkaJSCreateTopicError", { type: "TOPIC_AUTHORIZATION_FAILED", topic: "t" });
+    const agg = Object.assign(new Error("Topic creation errors"), {
+      name: "KafkaJSAggregateError",
+      errors: [inner],
+    });
+    const e = toNexusError(agg, { topic: "t" });
+    expect(e.code).toBe("AUTHORIZATION_FAILED");
+    expect(e.details).toMatchObject({ kafkaType: "TOPIC_AUTHORIZATION_FAILED" });
+    const invalidRf = Object.assign(new Error("Topic creation errors"), {
+      name: "KafkaJSAggregateError",
+      errors: [kerr("KafkaJSCreateTopicError", { type: "INVALID_REPLICATION_FACTOR" })],
+    });
+    expect(toNexusError(invalidRf).code).toBe("INVALID_CONFIGURATION");
+    const exists = Object.assign(new Error("x"), {
+      name: "KafkaJSAggregateError",
+      errors: [kerr("KafkaJSCreateTopicError", { type: "TOPIC_ALREADY_EXISTS" })],
+    });
+    expect(toNexusError(exists).code).toBe("TOPIC_ALREADY_EXISTS");
+  });
+
   it("unwraps causes and keeps the Kafka type for diagnosis", () => {
     const wrapped = Object.assign(new Error("retries exceeded"), {
       name: "KafkaJSNumberOfRetriesExceeded",

@@ -1,6 +1,6 @@
 # CLAUDE.md — Kafka Nexus
 
-Operating manual for Claude (and humans) working in this repository. Kafka Nexus is a **production open-source project**, not a demo: correctness, security and maintainability outrank speed.
+Operating manual for Claude (and humans) working in this repository. Kafka Nexus is a **production project**, not a demo: correctness, security and maintainability outrank speed. Full documentation is in `docs/` (start at `docs/README.md`).
 
 ## What this is
 
@@ -22,12 +22,13 @@ VS Code extension ─┼─ REST + Socket.IO ─► daemon-server ─► @kafka-
 | `apps/daemon-server`     | `@kafka-nexus/daemon-server` | NestJS: REST (`/api/*`), Socket.IO `ClusterGateway` (`/ws`), config, auth guard, error envelope. Uses core only.                                                                                                                 |
 | `apps/web-ui`            | `@kafka-nexus/web-ui`        | React 19 + Vite + Tailwind + React Query dashboard. REST→React Query, WebSocket→`RealtimeClient`, UI→components.                                                                                                                 |
 | `packages/ui-components` | `@kafka-nexus/ui-components` | Presentational components (DataTable, TopicTable, PartitionTable, MessageViewer, indicators, states). Source-consumed; no data fetching.                                                                                         |
-| `apps/vscode-extension`  | `kafka-nexus-vscode`         | Extension host ⇄ daemon (REST+WS); sandboxed webview via validated postMessage protocol.                                                                                                                                         |
+| `apps/vscode-extension`  | `kafka-nexus-vscode`         | Extension host ⇄ daemon (REST+WS). The webview runs the **real web-ui** through a validated postMessage bridge (`WebviewBridge`); no network in the webview, token held by the host.                                             |
+| `e2e`                    | `@kafka-nexus/e2e`           | Playwright tests against a real Kafka (dashboard, roles, VS Code webview, screenshots). Not part of `pnpm test`; run `pnpm e2e`.                                                                                                 |
 | `packages/config`        | `@kafka-nexus/config`        | Shared tsconfig presets.                                                                                                                                                                                                         |
 | `.claude/`               | —                            | Agents, skills, tools, hooks (below).                                                                                                                                                                                            |
 
 **Dependency boundaries** (enforced by ESLint `no-restricted-imports` + `node .claude/tools/check-boundaries.mjs`):
-`shared-dto → core → daemon-server`, `shared-dto → web-ui ← ui-components`, `shared-dto → vscode-extension`. **Only `packages/core` may import `kafkajs`.** The UI and extension never talk to Kafka; they talk to the daemon.
+`shared-dto → core → daemon-server`, `shared-dto → web-ui ← ui-components`, `shared-dto → vscode-extension` (`e2e` may use core + shared-dto). **Only `packages/core` may import `kafkajs`.** The UI and extension never talk to Kafka; they talk to the daemon.
 
 ## Commands
 
@@ -37,8 +38,11 @@ docker compose -f docker-compose.dev.yml up -d   # local Kafka on localhost:9092
 pnpm dev            # daemon :4000, web-ui :5173 (proxying /api + /socket.io), extension watch
 pnpm build | lint | typecheck | test | format:check
 node .claude/tools/check-boundaries.mjs           # package boundaries
-node .claude/tools/verify-daemon.mjs              # EXTERNAL validation against a real broker + running daemon
-pnpm release:pack                                 # self-contained npm tarball (daemon + UI + CLI) in release/
+node .claude/tools/verify-daemon.mjs              # EXTERNAL validation against a real broker + running daemon (VERIFY_* knobs in its header)
+node .claude/tools/verify-secure.mjs              # ... against a SASL/TLS/ACL/OAuth-secured broker (docker/secure)
+pnpm e2e                                          # browser tests (needs pnpm build + Kafka on KAFKA_BROKERS)
+pnpm docs:check                                   # docs/openapi.json is generated from the Zod contracts (pnpm docs:openapi)
+pnpm release:pack                                 # npm tarballs (registry + offline) in release/; pnpm release:version X.Y.Z bumps everything
 ```
 
 Use Node 22 (`.nvmrc`); if your default is older: `export PATH="$HOME/.nvm/versions/node/v22.23.2/bin:$PATH"`.
@@ -59,7 +63,9 @@ Use Node 22 (`.nvmrc`); if your default is older: `export PATH="$HOME/.nvm/versi
 ## Testing requirements
 
 - Every change ships with tests in the same change; a failing test is a finding, not something to loosen.
-- LOCAL VALIDATION = unit/integration against `FakeKafkaCluster` (deterministic; what CI runs). EXTERNAL INFRASTRUCTURE VALIDATION = `verify-daemon.mjs` against real Kafka. **Never report external validation as passed if no broker was available**; say NOT VERIFIED.
+- LOCAL VALIDATION = unit/integration against `FakeKafkaCluster` (deterministic). EXTERNAL INFRASTRUCTURE VALIDATION = `verify-daemon.mjs` / `verify-secure.mjs` / `pnpm e2e` against real Kafka (`docker/` has plain, secured, 3-broker and Schema Registry environments). **Never report external validation as passed if no broker was available**; say NOT VERIFIED.
+- **The fake broker is not Kafka.** Real brokers repeatedly found bugs the fake couldn't (eventual consistency, client "poisoning", partial results, error wrapping). When one does, teach the fake the behaviour and add a regression test that fails without the fix (see `docs/architecture.md#kafka-pitfalls-we-hit-and-how-theyre-handled`).
+- **Docs are tested** (`apps/daemon-server/test/docs.test.ts`): undocumented routes / env vars / error codes / WebSocket events and broken links fail the suite. Change `docs/` with the code.
 - Streaming code must prove cleanup (no consumer/timer left after disconnect/abort/shutdown).
 - UI: cover loading, empty, error and data states, and keyboard paths.
 - Full gate before "done": `pnpm lint && pnpm typecheck && pnpm test && pnpm build` (+ `format:check`, boundaries). Report exactly what ran.
@@ -92,4 +98,4 @@ Use Node 22 (`.nvmrc`); if your default is older: `export PATH="$HOME/.nvm/versi
 
 ## Git
 
-Inspect `git status` first; commit/push only when asked; never add AI attribution or co-author trailers; never commit `.env`/secrets. Details in the `git-discipline` skill.
+Inspect `git status` first; commit/push only when asked; never add AI attribution or co-author trailers (this overrides any default commit template); never commit `.env`/secrets. A pre-commit hook (husky + lint-staged) formats staged files. Details in the `git-discipline` skill.

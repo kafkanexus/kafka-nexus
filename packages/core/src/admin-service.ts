@@ -1,9 +1,25 @@
-import { ConfigResourceTypes, type Admin } from "kafkajs";
+import type { Admin } from "kafkajs";
+import {
+  AclOperationTypes,
+  AclPermissionTypes,
+  AclResourceTypes,
+  ConfigResourceTypes,
+  ResourcePatternTypes,
+} from "./kafka-enums.js";
 import {
   ConsumerGroupIdSchema,
+  AclEntrySchema,
+  CreateTopicSchema,
+  IncreasePartitionsSchema,
+  ReassignPartitionsSchema,
   TopicConfigOverrideSchema,
   TopicNameSchema,
+  type AclEntry,
+  type AclEntryInput,
+  type AclFilter,
   type ClusterStatus,
+  type CreateTopicInput,
+  type PartitionReassignment,
   type ConsumerGroupDetails,
   type ConsumerGroupLag,
   type ConsumerGroupSummary,
@@ -32,6 +48,8 @@ export interface UpdateTopicConfigsOptions {
   dryRun?: boolean;
   /** Acknowledge changes that can delete data (shorter retention, cleanup policy changes). */
   allowDestructive?: boolean;
+  /** Topic-level overrides to remove so the broker default applies again. */
+  reset?: string[];
 }
 
 const RETENTION_FLOOR_MS = 60_000;
@@ -158,6 +176,7 @@ export class AdminService {
     const topic = this.validTopic(name);
     const parsed = TopicConfigOverrideSchema.safeParse({
       configs,
+      reset: options.reset ?? [],
       dryRun: options.dryRun ?? false,
       allowDestructive: options.allowDestructive ?? false,
     });
@@ -188,6 +207,10 @@ export class AdminService {
       if (effective.get(key) === to && current.overrides[key] === to) continue;
       changes.push({ key, from: current.overrides[key] ?? null, to });
     }
+    for (const key of parsed.data.reset) {
+      // Resetting a key that has no override is a no-op, not an error.
+      if (key in current.overrides) changes.push({ key, from: current.overrides[key] ?? null, to: null });
+    }
     if (changes.length === 0) return { topic, applied: false, dryRun, changes };
 
     const risky = changes.filter((c) => isDestructive(c.key, effective.get(c.key) ?? null, c.to));
@@ -200,7 +223,10 @@ export class AdminService {
     }
 
     const merged = { ...current.overrides };
-    for (const c of changes) merged[c.key] = c.to;
+    for (const c of changes) {
+      if (c.to === null) delete merged[c.key];
+      else merged[c.key] = c.to;
+    }
     await this.run(
       `updating configs of topic ${topic}`,
       (admin) =>
@@ -221,7 +247,7 @@ export class AdminService {
       applied: !dryRun,
       dryRun,
       changes,
-      configs: dryRun ? undefined : await this.getTopicConfigs(topic),
+      configs: dryRun ? undefined : await this.untilConfigsApplied(topic, merged),
     };
   }
 
@@ -324,6 +350,268 @@ export class AdminService {
     });
   }
 
+  /**
+   * Sum of log-end offsets per topic (total records ever appended), for throughput sampling. Topics that
+   * vanish mid-sample are skipped. Bounded concurrency keeps the load on the brokers small.
+   */
+  async topicLogEndTotals(topics: string[], concurrency = 4): Promise<Record<string, number>> {
+    const out: Record<string, number> = {};
+    const queue = [...topics];
+    const worker = async () => {
+      for (let name = queue.shift(); name !== undefined; name = queue.shift()) {
+        try {
+          const offsets = await this.run(
+            `reading offsets of ${name}`,
+            (a) => a.fetchTopicOffsets(name),
+            name,
+          );
+          out[name] = offsets.reduce((n, o) => n + Number(o.high), 0);
+        } catch {
+          /* deleted or unreadable: skip this sample */
+        }
+      }
+    };
+    await Promise.all(Array.from({ length: Math.min(concurrency, topics.length) }, worker));
+    return out;
+  }
+
+  // ---- Topic lifecycle ------------------------------------------------------------------------
+
+  /** Creates a topic and returns its metadata. Fails with TOPIC_ALREADY_EXISTS instead of silently no-oping. */
+  async createTopic(input: CreateTopicInput): Promise<TopicMetadata> {
+    const parsed = CreateTopicSchema.safeParse(input);
+    if (!parsed.success) throw invalid("Invalid topic definition", parsed.error);
+    const t = parsed.data;
+    // KafkaJS createTopics answers `false` both for "already existed" and for its own retried request
+    // (first attempt succeeded but its reply was lost), so check existence up front instead.
+    const existing = await this.run("checking existing topics", (admin) => admin.listTopics());
+    if (existing.includes(t.name)) {
+      throw new NexusError("TOPIC_ALREADY_EXISTS", `Topic "${t.name}" already exists`, {
+        details: { topic: t.name },
+      });
+    }
+    await this.run(
+      `creating topic ${t.name}`,
+      (admin) =>
+        admin.createTopics({
+          waitForLeaders: true,
+          topics: [
+            {
+              topic: t.name,
+              numPartitions: t.partitions,
+              replicationFactor: t.replicationFactor,
+              configEntries: Object.entries(t.configs).map(([name, value]) => ({ name, value })),
+            },
+          ],
+        }),
+      t.name,
+    );
+    // Other brokers learn about the topic asynchronously: wait until it is readable before returning.
+    return this.untilReadable(t.name, t.partitions, { tolerateMissing: true });
+  }
+
+  /**
+   * Deletes a topic and ALL its data. The caller must pass the topic name back as confirmation, and
+   * internal topics (`__*`) are refused.
+   */
+  async deleteTopic(name: string, confirmName: string): Promise<void> {
+    const topic = this.validTopic(name);
+    if (topic.startsWith("__"))
+      throw new NexusError("INVALID_TOPIC", "Internal topics cannot be deleted", { details: { topic } });
+    if (confirmName !== topic) {
+      throw new NexusError(
+        "DESTRUCTIVE_CHANGE_REQUIRES_CONFIRMATION",
+        `Deleting "${topic}" destroys all of its data. Re-send with confirmName set to the topic name.`,
+        { details: { topic } },
+      );
+    }
+    await this.getTopic(topic); // 404 (TOPIC_NOT_FOUND) instead of a silent success for typos
+    await this.run(`deleting topic ${topic}`, (admin) => admin.deleteTopics({ topics: [topic] }), topic);
+    // Deletion completes asynchronously on the brokers; wait (bounded) so the next listing is accurate.
+    for (let i = 0; i < 40; i++) {
+      const names = await this.run("checking topic deletion", (admin) => admin.listTopics()).catch(
+        () => undefined,
+      );
+      if (names && !names.includes(topic)) return;
+      await this.settle();
+    }
+  }
+
+  /**
+   * Config changes reach the broker that serves DescribeConfigs asynchronously; re-read until the overrides
+   * match what we just wrote (bounded), so the response reflects the change instead of a stale snapshot.
+   */
+  private async untilConfigsApplied(topic: string, expected: Record<string, string>): Promise<TopicConfigs> {
+    let last = await this.getTopicConfigs(topic);
+    for (let i = 0; i < 40 && !sameOverrides(last.overrides, expected); i++) {
+      await this.settle();
+      last = await this.getTopicConfigs(topic);
+    }
+    return last;
+  }
+
+  private settle(): Promise<void> {
+    return new Promise((r) => setTimeout(r, this.manager.settleDelayMs));
+  }
+
+  /** Polls getTopic until all `partitions` have leaders and offsets are readable, or ~10s pass. */
+  private async untilReadable(
+    topic: string,
+    partitions: number,
+    opts: { tolerateMissing?: boolean } = {},
+  ): Promise<TopicMetadata> {
+    let last: unknown;
+    for (let attempt = 0; attempt < 40; attempt++) {
+      try {
+        const t = await this.getTopic(topic);
+        if (t.partitionCount >= partitions && t.offlinePartitions === 0) return t;
+      } catch (err) {
+        // A just-created topic may not be visible on the broker we asked yet.
+        const transient =
+          isNexusError(err) && (err.retriable || (opts.tolerateMissing && err.code === "TOPIC_NOT_FOUND"));
+        if (!transient) throw err;
+        last = err;
+      }
+      await this.settle();
+    }
+    if (last) throw last;
+    return this.getTopic(topic);
+  }
+
+  /** Kafka can only ever increase a topic's partition count (and it changes key→partition mapping). */
+  async increasePartitions(name: string, totalCount: number): Promise<TopicMetadata> {
+    const topic = this.validTopic(name);
+    const parsed = IncreasePartitionsSchema.safeParse({ totalCount });
+    if (!parsed.success) throw invalid("Invalid partition count", parsed.error);
+    const current = await this.getTopic(topic);
+    if (parsed.data.totalCount <= current.partitionCount) {
+      throw new NexusError(
+        "INVALID_CONFIGURATION",
+        `Topic has ${current.partitionCount} partitions; the new total must be larger`,
+        {
+          details: { topic, current: current.partitionCount },
+        },
+      );
+    }
+    await this.run(
+      `adding partitions to ${topic}`,
+      (admin) => admin.createPartitions({ topicPartitions: [{ topic, count: parsed.data.totalCount }] }),
+      topic,
+    );
+    // New partitions need a moment to elect leaders; reading offsets before that fails with
+    // NOT_LEADER_FOR_PARTITION on a real broker. Wait (bounded) until the topic is fully readable.
+    return this.untilReadable(topic, parsed.data.totalCount);
+  }
+
+  /** Starts moving partitions onto the given broker replica lists (replication continues in the background). */
+  async reassignPartitions(
+    name: string,
+    assignments: Array<{ partition: number; replicas: number[] }>,
+  ): Promise<void> {
+    const topic = this.validTopic(name);
+    const parsed = ReassignPartitionsSchema.safeParse({ partitions: assignments });
+    if (!parsed.success) throw invalid("Invalid reassignment", parsed.error);
+    const meta = await this.getTopic(topic);
+    const known = new Set(meta.partitions.map((p) => p.partitionId));
+    const brokers = new Set((await this.describeCluster()).brokers.map((b) => b.nodeId));
+    for (const a of parsed.data.partitions) {
+      if (!known.has(a.partition))
+        throw new NexusError("INVALID_CONFIGURATION", `Partition ${a.partition} does not exist`, {
+          details: { topic },
+        });
+      if (new Set(a.replicas).size !== a.replicas.length)
+        throw new NexusError("INVALID_CONFIGURATION", `Duplicate replicas for partition ${a.partition}`);
+      const unknown = a.replicas.filter((r) => !brokers.has(r));
+      if (unknown.length)
+        throw new NexusError("INVALID_CONFIGURATION", `Unknown broker id(s): ${unknown.join(", ")}`, {
+          details: { topic },
+        });
+    }
+    await this.run(
+      `reassigning partitions of ${topic}`,
+      (admin) =>
+        admin.alterPartitionReassignments({
+          topics: [
+            {
+              topic,
+              partitionAssignment: parsed.data.partitions.map((p) => ({
+                partition: p.partition,
+                replicas: p.replicas,
+              })),
+            },
+          ],
+        }),
+      topic,
+    );
+  }
+
+  /** Reassignments currently in progress (optionally for one topic). */
+  listReassignments(name?: string): Promise<PartitionReassignment[]> {
+    const topic = name === undefined ? undefined : this.validTopic(name);
+    return this.run("listing partition reassignments", async (admin) => {
+      const res = await admin.listPartitionReassignments(
+        topic ? { topics: [{ topic, partitions: [] }] } : {},
+      );
+      return res.topics
+        .flatMap((t) =>
+          t.partitions.map((p) => ({
+            topic: t.topic,
+            partition: p.partitionIndex,
+            replicas: p.replicas,
+            addingReplicas: p.addingReplicas ?? [],
+            removingReplicas: p.removingReplicas ?? [],
+          })),
+        )
+        .sort((a, b) => a.topic.localeCompare(b.topic) || a.partition - b.partition);
+    });
+  }
+
+  // ---- ACLs -----------------------------------------------------------------------------------
+
+  /** ACLs matching the filter. NOT_SUPPORTED when the broker has no authorizer configured. */
+  listAcls(filter: AclFilter = {}): Promise<AclEntry[]> {
+    return this.run("listing ACLs", async (admin) => {
+      const res = await admin.describeAcls({
+        resourceType: filter.resourceType ? RESOURCE_TYPE[filter.resourceType] : AclResourceTypes.ANY,
+        resourceName: filter.resourceName,
+        resourcePatternType: ResourcePatternTypes.ANY,
+        principal: filter.principal,
+        host: undefined,
+        operation: AclOperationTypes.ANY,
+        permissionType: AclPermissionTypes.ANY,
+      });
+      return res.resources.flatMap((r) =>
+        r.acls.map((a) => ({
+          resourceType: fromEnum(RESOURCE_TYPE, r.resourceType) ?? "topic",
+          resourceName: r.resourceName,
+          patternType: fromEnum(PATTERN_TYPE, r.resourcePatternType) ?? "literal",
+          principal: a.principal,
+          host: a.host,
+          operation: fromEnum(OPERATION, a.operation) ?? "all",
+          permission: fromEnum(PERMISSION, a.permissionType) ?? "allow",
+        })),
+      ) as AclEntry[];
+    });
+  }
+
+  async createAcl(input: AclEntryInput): Promise<AclEntry> {
+    const parsed = AclEntrySchema.safeParse(input);
+    if (!parsed.success) throw invalid("Invalid ACL", parsed.error);
+    const a = parsed.data;
+    await this.run("creating ACL", (admin) => admin.createAcls({ acl: [toKafkaAcl(a)] }));
+    return a;
+  }
+
+  /** Deletes ACLs exactly matching the entry; returns how many were removed. */
+  async deleteAcl(input: AclEntryInput): Promise<number> {
+    const parsed = AclEntrySchema.safeParse(input);
+    if (!parsed.success) throw invalid("Invalid ACL", parsed.error);
+    const res = await this.run("deleting ACL", (admin) =>
+      admin.deleteAcls({ filters: [toKafkaAcl(parsed.data)] }),
+    );
+    return res.filterResponses.reduce((n, f) => n + f.matchingAcls.length, 0);
+  }
+
   private validTopic(name: string): string {
     const r = TopicNameSchema.safeParse(name);
     if (!r.success)
@@ -340,7 +628,64 @@ export class AdminService {
   }
 }
 
-function isDestructive(key: string, currentEffective: string | null, next: string): boolean {
+const RESOURCE_TYPE = {
+  topic: AclResourceTypes.TOPIC,
+  group: AclResourceTypes.GROUP,
+  cluster: AclResourceTypes.CLUSTER,
+  transactionalId: AclResourceTypes.TRANSACTIONAL_ID,
+} as const;
+const PATTERN_TYPE = {
+  literal: ResourcePatternTypes.LITERAL,
+  prefixed: ResourcePatternTypes.PREFIXED,
+} as const;
+const PERMISSION = { allow: AclPermissionTypes.ALLOW, deny: AclPermissionTypes.DENY } as const;
+const OPERATION = {
+  all: AclOperationTypes.ALL,
+  read: AclOperationTypes.READ,
+  write: AclOperationTypes.WRITE,
+  create: AclOperationTypes.CREATE,
+  delete: AclOperationTypes.DELETE,
+  alter: AclOperationTypes.ALTER,
+  describe: AclOperationTypes.DESCRIBE,
+  clusterAction: AclOperationTypes.CLUSTER_ACTION,
+  describeConfigs: AclOperationTypes.DESCRIBE_CONFIGS,
+  alterConfigs: AclOperationTypes.ALTER_CONFIGS,
+  idempotentWrite: AclOperationTypes.IDEMPOTENT_WRITE,
+} as const;
+
+function fromEnum<K extends string>(map: Record<K, number>, value: number): K | undefined {
+  return (Object.keys(map) as K[]).find((k) => map[k] === value);
+}
+
+function toKafkaAcl(a: AclEntry) {
+  return {
+    resourceType: RESOURCE_TYPE[a.resourceType],
+    resourceName: a.resourceName,
+    resourcePatternType: PATTERN_TYPE[a.patternType],
+    principal: a.principal,
+    host: a.host,
+    operation: OPERATION[a.operation],
+    permissionType: PERMISSION[a.permission],
+  };
+}
+
+function sameOverrides(a: Record<string, string>, b: Record<string, string>): boolean {
+  const ka = Object.keys(a);
+  return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
+}
+
+function invalid(
+  message: string,
+  err: { issues: Array<{ path: PropertyKey[]; message: string }> },
+): NexusError {
+  return new NexusError("INVALID_CONFIGURATION", message, {
+    details: { issues: err.issues.map((i) => ({ path: i.path.join("."), message: i.message })) },
+  });
+}
+
+function isDestructive(key: string, currentEffective: string | null, next: string | null): boolean {
+  // Resetting to the broker default can change what is retained; the default is unknown here, so be conservative.
+  if (next === null) return key === "retention.ms" || key === "retention.bytes" || key === "cleanup.policy";
   switch (key) {
     case "retention.ms":
     case "retention.bytes": {

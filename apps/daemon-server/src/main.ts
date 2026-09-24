@@ -22,11 +22,9 @@ async function main(): Promise<void> {
   const app = await createApp({ config });
   await app.listen(config.port, config.host);
   logger.log(
-    `Kafka Nexus daemon listening on http://${config.host}:${config.port} (clusters: ${config.clusters.map((c) => c.id).join(", ")})`,
+    `Kafka Nexus daemon listening on http://${config.host}:${config.port} (clusters: ${config.clusters.map((c) => c.id).join(", ")}; ` +
+      `auth: ${config.apiToken || config.users.length ? "on" : "off"}${config.readOnly ? "; READ-ONLY" : ""})`,
   );
-  if (!config.apiToken && !["127.0.0.1", "localhost", "::1"].includes(config.host)) {
-    logger.warn("Listening on a non-loopback address WITHOUT NEXUS_API_TOKEN: the API is unauthenticated.");
-  }
 }
 
 main().catch((err: unknown) => {

@@ -1,4 +1,15 @@
-import { Activity, Boxes, LayoutDashboard, ListTree, Moon, Sun, Users } from "lucide-react";
+import {
+  Activity,
+  Boxes,
+  LayoutDashboard,
+  ListTree,
+  Lock,
+  Moon,
+  ScrollText,
+  ShieldCheck,
+  Sun,
+  Users,
+} from "lucide-react";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
@@ -11,10 +22,11 @@ import {
   StatusBadge,
   cn,
 } from "@kafka-nexus/ui-components";
+import { useEmbedded } from "../embed/embedded";
 import { ApiError } from "../lib/api";
 import { useCluster } from "../lib/cluster-context";
 import { TokenPrompt } from "./query-boundary";
-import { useClusterStatus, useTopics } from "../lib/queries";
+import { useAbilities, useClusterStatus, useTopics } from "../lib/queries";
 import { useTheme } from "../lib/theme";
 import { useRealtimeState } from "../realtime/realtime-provider";
 import { useHotkey } from "../lib/hotkeys";
@@ -82,7 +94,9 @@ export function AppShell(): ReactNode {
   const status = useClusterStatus(clusterId);
   // Cached cluster state must not be presented as current while we can't reach the daemon.
   const stale = link.status === "reconnecting" || link.status === "disconnected" || status.isError;
-  const [theme, toggleTheme] = useTheme();
+  const { embedded } = useEmbedded();
+  const [theme, toggleTheme] = useTheme(!embedded);
+  const { me, readOnly, isAdmin } = useAbilities();
   const navigate = useNavigate();
   useHotkey("g", () => navigate("/"), { chord: "o" });
   useHotkey("g", () => navigate("/topics"), { chord: "t" });
@@ -115,19 +129,32 @@ export function AppShell(): ReactNode {
             <ClusterStateIndicator state={status.data.state} />
           ))}
         <div className="ml-auto flex items-center gap-3">
+          {me && me.authRequired && (
+            <span className="text-xs text-muted-foreground" title={`Signed in as ${me.name}`}>
+              {me.name} · {me.role}
+            </span>
+          )}
+          {readOnly && (
+            <StatusBadge tone="warning" title="The daemon rejects all changes">
+              <Lock aria-hidden className="h-3 w-3" />
+              Read-only
+            </StatusBadge>
+          )}
           <ConnectionIndicator state={link.status} />
-          <Button
-            size="icon"
-            variant="ghost"
-            onClick={toggleTheme}
-            aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
-          >
-            {theme === "dark" ? (
-              <Sun aria-hidden className="h-4 w-4" />
-            ) : (
-              <Moon aria-hidden className="h-4 w-4" />
-            )}
-          </Button>
+          {!embedded && (
+            <Button
+              size="icon"
+              variant="ghost"
+              onClick={toggleTheme}
+              aria-label={theme === "dark" ? "Switch to light theme" : "Switch to dark theme"}
+            >
+              {theme === "dark" ? (
+                <Sun aria-hidden className="h-4 w-4" />
+              ) : (
+                <Moon aria-hidden className="h-4 w-4" />
+              )}
+            </Button>
+          )}
         </div>
       </header>
 
@@ -146,6 +173,18 @@ export function AppShell(): ReactNode {
               <Users aria-hidden className="h-4 w-4" />
               Consumer groups
             </NavLink>
+            {isAdmin && (
+              <>
+                <NavLink to="/acls" className={navItem}>
+                  <ShieldCheck aria-hidden className="h-4 w-4" />
+                  ACLs
+                </NavLink>
+                <NavLink to="/audit" className={navItem}>
+                  <ScrollText aria-hidden className="h-4 w-4" />
+                  Audit log
+                </NavLink>
+              </>
+            )}
           </nav>
           <ClusterExplorer />
         </aside>

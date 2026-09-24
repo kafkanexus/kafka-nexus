@@ -9,9 +9,10 @@ import {
 import { KafkaClientManager, type KafkaFactory } from "@kafka-nexus/core";
 import { NEXUS_CONFIG, type NexusConfig } from "../config/config";
 import { createNexusLogger } from "../common/nexus-logger";
+import { KAFKA_FACTORY, KAFKA_MANAGER } from "./kafka.tokens";
+import { TailJanitor } from "./tail-janitor.service";
 
-export const KAFKA_MANAGER = Symbol("KAFKA_MANAGER");
-export const KAFKA_FACTORY = Symbol("KAFKA_FACTORY");
+export { KAFKA_FACTORY, KAFKA_MANAGER };
 
 @Injectable()
 class KafkaShutdown implements OnApplicationShutdown {
@@ -41,8 +42,9 @@ export class KafkaModule {
           },
         },
         KafkaShutdown,
+        TailJanitor,
       ],
-      exports: [KAFKA_MANAGER],
+      exports: [KAFKA_MANAGER, TailJanitor],
     };
   }
 }

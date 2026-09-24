@@ -68,3 +68,99 @@ describe("loadConfig", () => {
     }
   });
 });
+
+describe("loadConfig: users, read-only, audit, metrics, sasl variants", () => {
+  const hash = "sha256:" + "a".repeat(64);
+  it("parses users and rejects malformed/duplicate entries", () => {
+    const c = loadConfig({
+      NEXUS_USERS: JSON.stringify([{ name: "alice", role: "viewer", tokenHash: hash }]),
+    });
+    expect(c.users).toEqual([{ name: "alice", role: "viewer", tokenHash: hash }]);
+    expect(() =>
+      loadConfig({ NEXUS_USERS: JSON.stringify([{ name: "a", role: "root", tokenHash: hash }]) }),
+    ).toThrow(ConfigError);
+    expect(() =>
+      loadConfig({
+        NEXUS_USERS: JSON.stringify([{ name: "a", role: "admin", tokenHash: "plaintext-token" }]),
+      }),
+    ).toThrow(/tokenHash/);
+    expect(() =>
+      loadConfig({
+        NEXUS_USERS: JSON.stringify([
+          { name: "a", role: "admin", tokenHash: hash },
+          { name: "a", role: "viewer", tokenHash: "sha256:" + "b".repeat(64) },
+        ]),
+      }),
+    ).toThrow(/unique/);
+    expect(() =>
+      loadConfig({
+        NEXUS_USERS: JSON.stringify([
+          { name: "a", role: "admin", tokenHash: hash },
+          { name: "b", role: "viewer", tokenHash: hash },
+        ]),
+      }),
+    ).toThrow(/share the same token/);
+  });
+  it("reads read-only, audit and metrics settings with safe defaults", () => {
+    expect(loadConfig({})).toMatchObject({
+      readOnly: false,
+      users: [],
+      metricsIntervalMs: 15000,
+      metricsRetentionPoints: 240,
+      auditMemoryEntries: 1000,
+    });
+    expect(
+      loadConfig({
+        NEXUS_READ_ONLY: "true",
+        NEXUS_AUDIT_LOG_FILE: "/var/log/a.jsonl",
+        NEXUS_METRICS_INTERVAL_MS: "0",
+      }),
+    ).toMatchObject({ readOnly: true, auditLogFile: "/var/log/a.jsonl", metricsIntervalMs: 0 });
+    expect(() => loadConfig({ NEXUS_READ_ONLY: "yes" })).toThrow(ConfigError);
+  });
+  it("builds oauthbearer and aws clusters from KAFKA_* variables", () => {
+    const o = loadConfig({
+      KAFKA_SECURITY_PROTOCOL: "SASL_SSL",
+      KAFKA_SASL_MECHANISM: "oauthbearer",
+      KAFKA_OAUTH_TOKEN_ENDPOINT: "https://idp/token",
+      KAFKA_OAUTH_CLIENT_ID: "c",
+      KAFKA_OAUTH_CLIENT_SECRET: "s",
+      KAFKA_OAUTH_SCOPE: "kafka",
+    });
+    expect(o.clusters[0]!.sasl).toMatchObject({
+      mechanism: "oauthbearer",
+      tokenEndpoint: "https://idp/token",
+      scope: "kafka",
+    });
+    const a = loadConfig({
+      KAFKA_SECURITY_PROTOCOL: "SASL_SSL",
+      KAFKA_SASL_MECHANISM: "aws",
+      KAFKA_AWS_AUTHORIZATION_IDENTITY: "id",
+      KAFKA_AWS_ACCESS_KEY_ID: "k",
+      KAFKA_AWS_SECRET_ACCESS_KEY: "s",
+    });
+    expect(a.clusters[0]!.sasl).toMatchObject({ mechanism: "aws", accessKeyId: "k" });
+    expect(() =>
+      loadConfig({ KAFKA_SECURITY_PROTOCOL: "SASL_SSL", KAFKA_SASL_MECHANISM: "oauthbearer" }),
+    ).toThrow(ConfigError);
+  });
+});
+
+describe("loadConfig: refuses an open API on a network-reachable address", () => {
+  it("fails closed unless authentication is configured or explicitly waived", () => {
+    expect(() => loadConfig({ NEXUS_HOST: "0.0.0.0" })).toThrow(/no authentication is configured/);
+    expect(() => loadConfig({ NEXUS_HOST: "10.1.2.3" })).toThrow(ConfigError);
+    expect(loadConfig({ NEXUS_HOST: "0.0.0.0", NEXUS_API_TOKEN: "a-long-enough-token-1234" }).host).toBe(
+      "0.0.0.0",
+    );
+    expect(
+      loadConfig({
+        NEXUS_HOST: "0.0.0.0",
+        NEXUS_USERS: JSON.stringify([{ name: "a", role: "viewer", tokenHash: "sha256:" + "a".repeat(64) }]),
+      }).host,
+    ).toBe("0.0.0.0");
+    expect(loadConfig({ NEXUS_HOST: "0.0.0.0", NEXUS_ALLOW_UNAUTHENTICATED: "true" }).host).toBe("0.0.0.0");
+    for (const host of ["127.0.0.1", "localhost", "::1"])
+      expect(loadConfig({ NEXUS_HOST: host }).host).toBe(host);
+  });
+});

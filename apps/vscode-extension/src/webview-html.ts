@@ -6,8 +6,9 @@ export interface WebviewHtmlOptions {
 }
 
 /**
- * The webview document. CSP: no network (`connect-src` absent → falls back to `default-src 'none'`),
- * scripts only with our nonce, styles only from the extension. All data is rendered via textContent.
+ * The webview document. CSP: no network (`connect-src` is absent, so it falls back to
+ * `default-src 'none'`), scripts only with our nonce, styles only from the extension. All data
+ * reaches the page through the host bridge.
  */
 export function renderWebviewHtml({ nonce, cspSource, scriptUri, styleUri }: WebviewHtmlOptions): string {
   const csp = [
@@ -18,7 +19,7 @@ export function renderWebviewHtml({ nonce, cspSource, scriptUri, styleUri }: Web
     `font-src ${cspSource}`,
   ].join("; ");
   return `<!DOCTYPE html>
-<html lang="en">
+<html lang="en" class="dark">
 <head>
 <meta charset="UTF-8">
 <meta http-equiv="Content-Security-Policy" content="${csp}">
@@ -27,12 +28,7 @@ export function renderWebviewHtml({ nonce, cspSource, scriptUri, styleUri }: Web
 <title>Kafka Nexus</title>
 </head>
 <body>
-<header><h1>Kafka Nexus</h1><span id="conn" role="status"><span class="dot"></span><span id="conn-text">Connecting</span></span></header>
-<div id="error" class="error" role="alert" hidden></div>
-<main>
-  <nav aria-label="Topics"><input id="filter" type="search" placeholder="Filter topics" aria-label="Filter topics"><ul id="topics"></ul></nav>
-  <section aria-live="polite"><div id="detail" class="muted">Select a topic to tail live messages.</div></section>
-</main>
+<div id="root"></div>
 <script nonce="${nonce}" src="${scriptUri}"></script>
 </body>
 </html>`;
