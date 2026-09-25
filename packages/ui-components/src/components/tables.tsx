@@ -51,6 +51,7 @@ export function TopicTable({ topics, selected, onSelect }: TopicTableProps) {
         ),
     },
   ];
+
   return (
     <DataTable
       caption="Topics"
@@ -125,6 +126,7 @@ export function PartitionTable({ partitions }: { partitions: PartitionDetails[] 
       cell: (p) => (p.messageCount ? formatCount(p.messageCount) : "—"),
     },
   ];
+
   return (
     <DataTable
       caption="Partitions"

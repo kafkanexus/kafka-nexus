@@ -33,12 +33,15 @@ export class SchemaDecoder {
     const body = value.subarray(5);
 
     const recent = this.failedAt.get(schemaId);
+
     if (recent && this.now() - recent.at < FAILURE_TTL_MS) {
       return { format: "avro", schemaId, error: recent.error };
     }
     let entry: CacheEntry;
+
     try {
       let p = this.compiled.get(schemaId);
+
       if (!p) {
         p = this.compile(schemaId);
         this.compiled.set(schemaId, p);
@@ -47,14 +50,19 @@ export class SchemaDecoder {
     } catch (err) {
       this.compiled.delete(schemaId);
       const error = err instanceof Error ? err.message : "schema unavailable";
+
       this.failedAt.set(schemaId, { at: this.now(), error });
+
       return { format: "avro", schemaId, error };
     }
+
     try {
       const { decode, consumed } = entry.decoderFor(body);
       const json = decode(body.subarray(consumed));
+
       if (json.length > MAX_DECODED_CHARS)
         return { format: entry.format, schemaId, error: "Decoded value is too large to display" };
+
       return { format: entry.format, schemaId, json };
     } catch (err) {
       return {
@@ -67,10 +75,13 @@ export class SchemaDecoder {
 
   private async compile(schemaId: number): Promise<CacheEntry> {
     const s = await this.registry.getSchemaById(schemaId);
+
     if ((s.references ?? 0) > 0) throw new Error("Schemas with references are not supported for decoding");
+
     switch (s.schemaType) {
       case "AVRO": {
         const type = avro.Type.forSchema(JSON.parse(s.schema));
+
         return {
           format: "avro",
           decoderFor: () => ({
@@ -88,19 +99,24 @@ export class SchemaDecoder {
         const parsed = protobuf.parse(s.schema, { keepCase: true });
         const scope = parsed.package ? parsed.root.lookup(parsed.package) : parsed.root;
         const messages = scope instanceof protobuf.Namespace ? topLevelMessages(scope) : [];
+
         return {
           format: "protobuf",
           decoderFor: (payload) => {
             const { path, consumed } = readMessageIndexes(payload);
             let type: protobuf.Type | undefined;
             let level = messages;
+
             for (const idx of path) {
               type = level[idx];
+
               if (!type) throw new Error(`message index ${path.join(",")} not found in schema`);
               level = topLevelMessages(type);
             }
             const t = type;
+
             if (!t) throw new Error("no message type in schema");
+
             return {
               consumed,
               decode: (rest) =>
@@ -137,19 +153,27 @@ function readMessageIndexes(buf: Buffer): { path: number[]; consumed: number } {
   const readZigzag = () => {
     let result = 0;
     let shift = 0;
+
     for (;;) {
       const b = buf[pos++];
+
       if (b === undefined) throw new Error("truncated protobuf message index header");
       result |= (b & 0x7f) << shift;
+
       if ((b & 0x80) === 0) break;
       shift += 7;
+
       if (shift > 28) throw new Error("invalid message index varint");
     }
+
     return (result >>> 1) ^ -(result & 1);
   };
   const count = readZigzag();
+
   if (count === 0) return { path: [0], consumed: pos };
   const path: number[] = [];
+
   for (let i = 0; i < count; i++) path.push(readZigzag());
+
   return { path, consumed: pos };
 }

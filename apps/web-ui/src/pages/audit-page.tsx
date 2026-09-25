@@ -15,6 +15,7 @@ const TONE = { ok: "success", error: "danger", denied: "warning" } as const;
 export function AuditPage() {
   const { isAdmin } = useAbilities();
   const audit = useAudit(isAdmin);
+
   if (!isAdmin) return <EmptyState title="Admin only" description="The audit log requires the admin role." />;
   const columns: Column<AuditEntry>[] = [
     {
@@ -61,6 +62,7 @@ export function AuditPage() {
       ),
     },
   ];
+
   return (
     <div className="flex min-h-0 flex-1 flex-col">
       <div className="border-b border-border px-4 py-2">

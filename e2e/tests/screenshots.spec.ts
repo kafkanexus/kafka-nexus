@@ -161,14 +161,17 @@ test("ACL page on a secured cluster", async ({ page }) => {
       headers: { "content-type": "application/json" },
       body: JSON.stringify(a),
     });
+
   try {
     for (const a of acls) await send("POST", a);
+
     for (const scheme of ["dark", "light"] as const) {
       await theme(page, scheme);
       await page.goto(`${secured.url}/acls`);
       await expect(page.getByRole("table", { name: "ACLs" })).toContainText("checkout-service");
       await page.screenshot({ path: join(OUT, `acls-${scheme}.png`) });
     }
+
     for (const a of acls) await send("DELETE", a); // leave the broker as we found it
   } finally {
     await secured.stop();

@@ -5,9 +5,11 @@ import { stripUrlCredentials } from "./redact.js";
 const HOST_PORT = /^[a-zA-Z0-9._-]+:\d{1,5}$|^\[[0-9a-fA-F:]+\]:\d{1,5}$/;
 
 export const SecurityProtocolSchema = z.enum(["PLAINTEXT", "SSL", "SASL_PLAINTEXT", "SASL_SSL"]);
+
 export type SecurityProtocol = z.infer<typeof SecurityProtocolSchema>;
 
 export const SaslMechanismSchema = z.enum(["plain", "scram-sha-256", "scram-sha-512", "oauthbearer", "aws"]);
+
 export type SaslMechanism = z.infer<typeof SaslMechanismSchema>;
 
 export const SaslConfigSchema = z.discriminatedUnion("mechanism", [
@@ -39,6 +41,7 @@ export const SaslConfigSchema = z.discriminatedUnion("mechanism", [
     sessionToken: z.string().optional(),
   }),
 ]);
+
 export type SaslConfig = z.infer<typeof SaslConfigSchema>;
 
 export const SslConfigSchema = z.object({
@@ -77,6 +80,7 @@ export const ClusterConfigSchema = z
   .superRefine((cfg, ctx) => {
     const wantsSasl = cfg.securityProtocol.startsWith("SASL");
     const wantsSsl = cfg.securityProtocol.endsWith("SSL");
+
     if (wantsSasl && !cfg.sasl) {
       ctx.addIssue({
         code: "custom",
@@ -84,6 +88,7 @@ export const ClusterConfigSchema = z
         message: `${cfg.securityProtocol} requires sasl settings`,
       });
     }
+
     if (!wantsSasl && cfg.sasl) {
       ctx.addIssue({
         code: "custom",
@@ -91,6 +96,7 @@ export const ClusterConfigSchema = z
         message: `sasl is not used with ${cfg.securityProtocol}`,
       });
     }
+
     if (!wantsSsl && cfg.ssl) {
       ctx.addIssue({
         code: "custom",
@@ -99,7 +105,9 @@ export const ClusterConfigSchema = z
       });
     }
   });
+
 export type ClusterConfig = z.infer<typeof ClusterConfigSchema>;
+
 export type ClusterConfigInput = z.input<typeof ClusterConfigSchema>;
 
 /** The only cluster shape that may leave the daemon. Contains no credentials or key material. */
@@ -113,6 +121,7 @@ export const PublicClusterConfigSchema = z.object({
   sslEnabled: z.boolean(),
   schemaRegistryUrl: z.string().optional(),
 });
+
 export type PublicClusterConfig = z.infer<typeof PublicClusterConfigSchema>;
 
 export function toPublicClusterConfig(cfg: ClusterConfig): PublicClusterConfig {
@@ -134,9 +143,11 @@ export const BrokerSchema = z.object({
   port: z.number().int(),
   rack: z.string().nullable().optional(),
 });
+
 export type Broker = z.infer<typeof BrokerSchema>;
 
 export const ConnectionStateSchema = z.enum(["connected", "degraded", "unavailable"]);
+
 export type ConnectionState = z.infer<typeof ConnectionStateSchema>;
 
 export const ClusterStatusSchema = z.object({
@@ -151,4 +162,5 @@ export const ClusterStatusSchema = z.object({
   schemaRegistry: z.enum(["ok", "unavailable", "not_configured"]).default("not_configured"),
   error: z.object({ code: z.string(), message: z.string() }).optional(),
 });
+
 export type ClusterStatus = z.infer<typeof ClusterStatusSchema>;

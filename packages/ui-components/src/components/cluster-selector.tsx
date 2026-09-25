@@ -18,6 +18,7 @@ export function ClusterSelector({
   className?: string;
 }) {
   const id = useId();
+
   return (
     <div className={cn("flex items-center gap-2", className)}>
       <label htmlFor={id} className="text-xs uppercase tracking-wide text-muted-foreground">

@@ -86,6 +86,7 @@ export class RealtimeClient {
       opts.socketFactory ??
       ((url: string, o: Record<string, unknown>) => io(url, o as never) as unknown as SocketLike);
     const origin = opts.url ?? (typeof window !== "undefined" ? window.location.origin : "");
+
     this.socket = factory(`${origin}${WS_NAMESPACE}`, {
       autoConnect: false,
       transports: ["websocket"],
@@ -101,6 +102,7 @@ export class RealtimeClient {
         error: undefined,
         connectionEpoch: this.state.connectionEpoch + 1,
       });
+
       for (const e of this.entries) this.subscribeEntry(e, this.state.connectionEpoch > 1);
     });
     this.socket.on("disconnect", (reason: string) => {
@@ -109,10 +111,12 @@ export class RealtimeClient {
     });
     this.socket.on("connect_error", (err: Error) => {
       const unauthorized = err?.message === "UNAUTHORIZED";
+
       this.setState({
         status: unauthorized ? "disconnected" : "reconnecting",
         error: unauthorized ? "Unauthorized: check the API token" : "Cannot reach daemon",
       });
+
       // The server rejected our credentials; retrying with the same token can't succeed.
       if (unauthorized) this.socket.disconnect();
     });
@@ -127,8 +131,10 @@ export class RealtimeClient {
     );
     this.socket.on(S.topicEnded, (raw: unknown) => {
       const p = TopicEndedEventSchema.safeParse(raw);
+
       if (!p.success) return;
       const e = this.find(p.data.subscriptionId);
+
       if (e?.kind === "topic") {
         this.entries.delete(e);
         (e as Entry & { ended?: (x: TopicEndedEvent) => void }).ended?.(p.data);
@@ -150,8 +156,10 @@ export class RealtimeClient {
     );
     this.socket.on(S.error, (raw: unknown) => {
       const p = NexusErrorEventSchema.safeParse(raw);
+
       if (!p.success) return;
       const e = p.data.subscriptionId ? this.find(p.data.subscriptionId) : undefined;
+
       e?.onError?.(p.data.error);
     });
   }
@@ -162,6 +170,7 @@ export class RealtimeClient {
 
   subscribeState = (listener: () => void): (() => void) => {
     this.listeners.add(listener);
+
     return () => this.listeners.delete(listener);
   };
 
@@ -211,9 +220,11 @@ export class RealtimeClient {
       resumeParams: () => {
         // After a reconnect, continue from the live edge; the epoch bump tells the UI there may be a gap.
         live = { ...live, start: { type: "latest" } };
+
         return live;
       },
     };
+
     return this.add(entry, C.topicUnsubscribe);
   }
 
@@ -255,11 +266,15 @@ export class RealtimeClient {
 
   private add(entry: Entry, unsubscribeEvent: string): () => void {
     this.entries.add(entry);
+
     if (this.socket.connected) this.subscribeEntry(entry, false);
+
     return () => {
       this.entries.delete(entry);
       const id = entry.serverId;
+
       entry.serverId = undefined;
+
       if (id && this.socket.connected)
         this.socket.emit(unsubscribeEvent, { subscriptionId: id }, () => undefined);
     };
@@ -267,13 +282,16 @@ export class RealtimeClient {
 
   private subscribeEntry(entry: Entry, resumed: boolean): void {
     const params = resumed ? entry.resumeParams() : entry.params;
+
     this.socket.emit(entry.event, params, (ack: WsAck<{ subscriptionId: string }>) => {
       if (!this.entries.has(entry)) {
         // Unsubscribed while the request was in flight: release the server-side resource.
         if (ack?.ok)
           this.socket.emit(unsubFor(entry.kind), { subscriptionId: ack.subscriptionId }, () => undefined);
+
         return;
       }
+
       if (ack?.ok) {
         entry.serverId = ack.subscriptionId;
         entry.onSubscribed?.({ resumed });
@@ -285,6 +303,7 @@ export class RealtimeClient {
 
   private find(serverId: string): Entry | undefined {
     for (const e of this.entries) if (e.serverId === serverId) return e;
+
     return undefined;
   }
 

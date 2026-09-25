@@ -37,7 +37,9 @@ export class KafkaModule {
           inject: [NEXUS_CONFIG, KAFKA_FACTORY],
           useFactory: (config: NexusConfig, kafkaFactory?: KafkaFactory) => {
             const manager = new KafkaClientManager({ logger: createNexusLogger("Kafka"), kafkaFactory });
+
             for (const cluster of config.clusters) manager.registerCluster(cluster);
+
             return manager;
           },
         },

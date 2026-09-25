@@ -59,6 +59,7 @@ export class MetricsCollector implements OnModuleInit, OnApplicationShutdown {
 
   onApplicationShutdown(): void {
     this.stopped = true;
+
     if (this.timer) clearTimeout(this.timer);
   }
 
@@ -74,6 +75,7 @@ export class MetricsCollector implements OnModuleInit, OnApplicationShutdown {
   async collectOnce(): Promise<void> {
     if (this.running) return;
     this.running = true;
+
     try {
       await Promise.all(
         this.clusters
@@ -103,10 +105,13 @@ export class MetricsCollector implements OnModuleInit, OnApplicationShutdown {
       groupLag: {},
       topicRates: {},
     };
+
     if (status.state !== "unavailable") {
       const admin = this.clusters.admin(clusterId);
       const topics = await admin.listTopics();
+
       snap.topics = topics.length;
+
       for (const t of topics) {
         snap.partitions += t.partitionCount;
         snap.underReplicated += t.underReplicatedPartitions;
@@ -118,23 +123,30 @@ export class MetricsCollector implements OnModuleInit, OnApplicationShutdown {
         .slice(0, MAX_TOPICS_SAMPLED);
       const ends = await admin.topicLogEndTotals(names);
       const tmap = this.throughput.get(clusterId) ?? new Map();
+
       this.throughput.set(clusterId, tmap);
+
       for (const [name, end] of Object.entries(ends)) {
         const entry = tmap.get(name) ?? { series: new TimeSeries(this.config.metricsRetentionPoints) };
+
         tmap.set(name, entry);
+
         if (entry.last && started > entry.last.t) {
           const rate = Math.max(0, (end - entry.last.end) / ((started - entry.last.t) / 1000));
+
           entry.series.push(started, Number(rate.toFixed(3)));
           snap.topicRates[name] = rate;
         }
         entry.last = { end, t: started };
       }
+
       for (const name of [...tmap.keys()]) if (!(name in ends) && !names.includes(name)) tmap.delete(name);
 
       const groups = (await admin.listConsumerGroups())
         .filter((g) => !g.groupId.startsWith(TAIL_GROUP_PREFIX))
         .slice(0, MAX_GROUPS_SAMPLED);
       const gmap = this.lag.get(clusterId) ?? new Map();
+
       this.lag.set(clusterId, gmap);
       const lags = await Promise.all(
         groups.map((g) =>
@@ -144,13 +156,16 @@ export class MetricsCollector implements OnModuleInit, OnApplicationShutdown {
             .catch(() => undefined),
         ),
       );
+
       for (const r of lags) {
         if (!r) continue;
         const series = gmap.get(r[0]) ?? new TimeSeries(this.config.metricsRetentionPoints);
+
         gmap.set(r[0], series);
         series.push(started, r[1]);
         snap.groupLag[r[0]] = r[1];
       }
+
       for (const g of [...gmap.keys()]) if (!groups.some((x) => x.groupId === g)) gmap.delete(g);
     }
     snap.durationMs = Date.now() - started;

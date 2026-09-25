@@ -37,15 +37,19 @@ export class AuthService {
 
   authenticate(token: string | undefined): Principal | undefined {
     if (!this.authRequired) return { name: "anonymous", role: "admin" };
+
     if (!token) return undefined;
+
     if (this.config.apiToken && secretsEqual(this.config.apiToken, token))
       return { name: "shared-token", role: "admin" };
     const digest = sha256(token);
     // Check every user (no early exit) so timing doesn't reveal which user matched.
     let found: Principal | undefined;
+
     for (const u of this.users) {
       if (timingSafeEqual(u.digest, digest)) found = { name: u.name, role: u.role };
     }
+
     return found;
   }
 

@@ -71,22 +71,28 @@ const NETWORK_CODES = new Set([
 function chain(err: unknown): KafkaLikeError[] {
   const out: KafkaLikeError[] = [];
   let cur: unknown = err;
+
   for (let i = 0; i < 6 && typeof cur === "object" && cur !== null; i++) {
     const e = cur as KafkaLikeError;
+
     out.push(e);
+
     // createTopics & friends fail with an aggregate whose `errors` hold the real protocol errors
     // (TOPIC_AUTHORIZATION_FAILED, INVALID_REPLICATION_FACTOR, ...): examine them too.
     for (const inner of e.errors ?? [])
       if (typeof inner === "object" && inner !== null) out.push(inner as KafkaLikeError);
     cur = e.cause ?? e.originalError;
   }
+
   return out;
 }
 
 /** Removes any occurrence of the given secret strings from an error message. */
 export function scrubSecrets(text: string, secrets: readonly string[]): string {
   let out = text;
+
   for (const s of secrets) if (s.length >= 4) out = out.split(s).join("[REDACTED]");
+
   return out;
 }
 
@@ -110,9 +116,13 @@ export function toNexusError(err: unknown, opts: ToNexusErrorOptions = {}): Nexu
   const msg = (e: KafkaLikeError) => scrubSecrets(e.message ?? String(err), secrets);
   const details = (e: KafkaLikeError): Record<string, unknown> => {
     const d: Record<string, unknown> = {};
+
     if (e.type) d.kafkaType = e.type;
+
     if (e.name && e.name !== "Error") d.errorName = e.name;
+
     if (opts.topic) d.topic = opts.topic;
+
     return d;
   };
   const make = (code: ErrorCode, e: KafkaLikeError, message = msg(e), retriable = e.retriable ?? false) =>
@@ -121,12 +131,18 @@ export function toNexusError(err: unknown, opts: ToNexusErrorOptions = {}): Nexu
   for (const e of links) {
     const name = e.name ?? "";
     const type = e.type ?? "";
+
     if (AUTHN_TYPES.has(type) || name === "KafkaJSSASLAuthenticationError")
       return make("AUTHENTICATION_FAILED", e);
+
     if (AUTHZ_TYPES.has(type)) return make("AUTHORIZATION_FAILED", e);
+
     if (type === "UNKNOWN_TOPIC_OR_PARTITION") return make("TOPIC_NOT_FOUND", e);
+
     if (type === "INVALID_TOPIC_EXCEPTION") return make("INVALID_TOPIC", e);
+
     if (type === "TOPIC_ALREADY_EXISTS") return make("TOPIC_ALREADY_EXISTS", e);
+
     if (
       type === "INVALID_CONFIG" ||
       type === "INVALID_REQUEST" ||
@@ -135,9 +151,12 @@ export function toNexusError(err: unknown, opts: ToNexusErrorOptions = {}): Nexu
       type === "INVALID_REPLICA_ASSIGNMENT"
     )
       return make("INVALID_CONFIGURATION", e);
+
     if (type === "SECURITY_DISABLED" || type === "UNSUPPORTED_VERSION" || name === "KafkaJSNotImplemented")
       return make("NOT_SUPPORTED", e);
+
     if (type === "GROUP_ID_NOT_FOUND") return make("GROUP_NOT_FOUND", e);
+
     if (
       type === "REQUEST_TIMED_OUT" ||
       name === "KafkaJSRequestTimeoutError" ||
@@ -145,6 +164,7 @@ export function toNexusError(err: unknown, opts: ToNexusErrorOptions = {}): Nexu
       name === "TimeoutError"
     )
       return make("TIMEOUT", e, msg(e), true);
+
     if (
       name === "KafkaJSConnectionError" ||
       name === "KafkaJSConnectionClosedError" ||
@@ -154,7 +174,9 @@ export function toNexusError(err: unknown, opts: ToNexusErrorOptions = {}): Nexu
     )
       return make("BROKER_UNAVAILABLE", e, msg(e), true);
   }
+
   if (root.name?.startsWith("KafkaJS")) return make("KAFKA_ERROR", root);
   const prefix = opts.context ? `${opts.context}: ` : "";
+
   return new NexusError("INTERNAL_ERROR", `${prefix}${msg(root)}`, { cause: err, details: details(root) });
 }

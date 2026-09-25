@@ -30,6 +30,7 @@ export const ErrorCodeSchema = z.enum([
   "KAFKA_ERROR",
   "INTERNAL_ERROR",
 ]);
+
 export type ErrorCode = z.infer<typeof ErrorCodeSchema>;
 
 export const ApiErrorBodySchema = z.object({
@@ -39,9 +40,11 @@ export const ApiErrorBodySchema = z.object({
   /** Non-sensitive diagnostic detail (Kafka error type, offending field paths, ...). */
   details: z.record(z.string(), z.unknown()).optional(),
 });
+
 export type ApiErrorBody = z.infer<typeof ApiErrorBodySchema>;
 
 export const ApiErrorResponseSchema = z.object({ error: ApiErrorBodySchema });
+
 export type ApiErrorResponse = z.infer<typeof ApiErrorResponseSchema>;
 
 /** Suggested HTTP status per error code; the daemon uses this, other clients may use it for UX. */

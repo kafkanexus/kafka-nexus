@@ -25,6 +25,7 @@ export class HistoryController {
   @Get("lag")
   lag(@Query(new ZodPipe(LagQuery)) q: z.infer<typeof LagQuery>): LagHistory {
     const cluster = this.clusters.resolve(q.cluster);
+
     return {
       groupId: q.group,
       intervalMs: this.collector.intervalMs,
@@ -35,6 +36,7 @@ export class HistoryController {
   @Get("throughput")
   throughput(@Query(new ZodPipe(ThroughputQuery)) q: z.infer<typeof ThroughputQuery>): ThroughputHistory {
     const cluster = this.clusters.resolve(q.cluster);
+
     return {
       topic: q.topic,
       intervalMs: this.collector.intervalMs,

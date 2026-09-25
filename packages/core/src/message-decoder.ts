@@ -8,6 +8,7 @@ const utf8 = new TextDecoder("utf-8", { fatal: true });
 export function encodeBytes(buf: Buffer, maxBytes = DEFAULT_MAX_PAYLOAD_BYTES): MessageData {
   const truncated = buf.length > maxBytes;
   const slice = truncated ? buf.subarray(0, maxBytes) : buf;
+
   // A byte-level cut can split a multi-byte character; back off up to 3 bytes to find a valid boundary.
   for (let trim = 0; trim <= (truncated ? 3 : 0); trim++) {
     try {
@@ -21,23 +22,29 @@ export function encodeBytes(buf: Buffer, maxBytes = DEFAULT_MAX_PAYLOAD_BYTES): 
       /* try a shorter slice, then fall through to base64 */
     }
   }
+
   return { encoding: "base64", data: slice.toString("base64"), sizeBytes: buf.length, truncated };
 }
 
 function detectFormat(value: MessageData | null): MessageFormat {
   if (!value || value.sizeBytes === 0) return "empty";
+
   if (value.encoding === "base64") return "binary";
+
   if (!value.truncated) {
     const first = value.data.trimStart()[0];
+
     if (first === "{" || first === "[") {
       try {
         JSON.parse(value.data);
+
         return "json";
       } catch {
         /* plain text that merely looks like JSON */
       }
     }
   }
+
   return "text";
 }
 
@@ -67,6 +74,7 @@ export function toMessagePayload(
 ): KafkaMessagePayload {
   const value = msg.value ? encodeBytes(msg.value, maxPayloadBytes) : null;
   const headers: KafkaMessagePayload["headers"] = [];
+
   for (const [key, raw] of Object.entries(msg.headers ?? {})) {
     for (const item of Array.isArray(raw) ? raw : [raw]) {
       headers.push({
@@ -78,6 +86,7 @@ export function toMessagePayload(
   }
   const timestampMs = Number(msg.timestamp);
   const safeMs = Number.isFinite(timestampMs) ? timestampMs : 0;
+
   return {
     clusterId,
     topic,

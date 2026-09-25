@@ -10,4 +10,5 @@ export interface NexusLogger {
 }
 
 const noop = (): void => undefined;
+
 export const noopLogger: NexusLogger = { debug: noop, info: noop, warn: noop, error: noop };

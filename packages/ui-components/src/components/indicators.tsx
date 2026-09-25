@@ -21,6 +21,7 @@ export function ConnectionIndicator({
   className?: string;
 }) {
   const s = LINK[state];
+
   return (
     <span
       role="status"
@@ -41,6 +42,7 @@ const CLUSTER: Record<ConnectionState, { label: string; dot: string }> = {
 /** Kafka cluster reachability (from the daemon's health probe). */
 export function ClusterStateIndicator({ state, className }: { state: ConnectionState; className?: string }) {
   const s = CLUSTER[state];
+
   return (
     <span role="status" className={cn("inline-flex items-center gap-1.5 text-xs", className)}>
       <span aria-hidden className={cn("h-2 w-2 rounded-full", s.dot)} />
@@ -75,6 +77,7 @@ export function LagIndicator({
   className?: string;
 }) {
   const level = lagLevel(lag, warnAt, criticalAt);
+
   return (
     <span
       className={cn("inline-flex items-center gap-1.5 font-mono tabular-nums", LAG_STYLE[level], className)}

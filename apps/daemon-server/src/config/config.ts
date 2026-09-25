@@ -10,6 +10,7 @@ export const UserEntrySchema = z.object({
   role: RoleSchema,
   tokenHash: z.string().regex(/^sha256:[0-9a-f]{64}$/, 'tokenHash must be "sha256:<64 hex chars>"'),
 });
+
 export interface UserEntry {
   name: string;
   role: Role;
@@ -125,20 +126,25 @@ function resolveFileRefs(raw: unknown): unknown {
   const cfg = structuredClone(raw) as { ssl?: Record<string, unknown> };
   const read = (v: unknown) =>
     typeof v === "string" && v.startsWith("file:") ? readFileSync(v.slice(5), "utf8") : v;
+
   if (cfg.ssl) {
     if (Array.isArray(cfg.ssl.ca)) cfg.ssl.ca = cfg.ssl.ca.map(read);
+
     for (const k of ["cert", "key"]) if (k in cfg.ssl) cfg.ssl[k] = read(cfg.ssl[k]);
   }
+
   return cfg;
 }
 
 /** Pure env → config. Throws ConfigError (without echoing secret values) on invalid input. */
 export function loadConfig(env: NodeJS.ProcessEnv = process.env): NexusConfig {
   const parsed = EnvSchema.safeParse(env);
+
   if (!parsed.success) throw new ConfigError(formatIssues("Invalid environment", parsed.error));
   const e = parsed.data;
 
   let rawClusters: unknown[];
+
   try {
     if (e.NEXUS_CLUSTERS_FILE) rawClusters = JSON.parse(readFileSync(e.NEXUS_CLUSTERS_FILE, "utf8"));
     else if (e.NEXUS_CLUSTERS) rawClusters = JSON.parse(e.NEXUS_CLUSTERS);
@@ -174,28 +180,34 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): NexusConfig {
       `Could not read cluster configuration: ${err instanceof SyntaxError ? "invalid JSON" : "unreadable file"}`,
     );
   }
+
   if (!Array.isArray(rawClusters)) throw new ConfigError("Cluster configuration must be a JSON array");
 
   const clusters: ClusterConfig[] = [];
+
   for (const [i, raw] of rawClusters.entries()) {
     let resolved: unknown;
+
     try {
       resolved = resolveFileRefs(raw);
     } catch {
       throw new ConfigError(`clusters[${i}]: unreadable certificate/key file reference`);
     }
     const r = ClusterConfigSchema.safeParse(resolved);
+
     if (!r.success)
       throw new ConfigError(formatIssues(`Invalid cluster configuration (clusters[${i}])`, r.error));
     clusters.push(r.data);
   }
   const ids = clusters.map((c) => c.id);
+
   if (new Set(ids).size !== ids.length) throw new ConfigError("Cluster ids must be unique");
 
   const users = loadUsers(e);
 
   // Fail closed: never expose an unauthenticated admin API beyond loopback unless explicitly acknowledged.
   const loopback = ["127.0.0.1", "localhost", "::1"].includes(e.NEXUS_HOST);
+
   if (!loopback && !e.NEXUS_API_TOKEN && users.length === 0 && e.NEXUS_ALLOW_UNAUTHENTICATED !== "true") {
     throw new ConfigError(
       `NEXUS_HOST=${e.NEXUS_HOST} is reachable from the network but no authentication is configured. ` +
@@ -226,6 +238,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): NexusConfig {
 
 function loadUsers(e: z.infer<typeof EnvSchema>): UserEntry[] {
   let raw: unknown = [];
+
   try {
     if (e.NEXUS_USERS_FILE) raw = JSON.parse(readFileSync(e.NEXUS_USERS_FILE, "utf8"));
     else if (e.NEXUS_USERS) raw = JSON.parse(e.NEXUS_USERS);
@@ -235,10 +248,14 @@ function loadUsers(e: z.infer<typeof EnvSchema>): UserEntry[] {
     );
   }
   const parsed = z.array(UserEntrySchema).safeParse(raw);
+
   if (!parsed.success) throw new ConfigError(formatIssues("Invalid users configuration", parsed.error));
   const names = parsed.data.map((u) => u.name);
+
   if (new Set(names).size !== names.length) throw new ConfigError("User names must be unique");
   const hashes = parsed.data.map((u) => u.tokenHash);
+
   if (new Set(hashes).size !== hashes.length) throw new ConfigError("Two users share the same token");
+
   return parsed.data;
 }

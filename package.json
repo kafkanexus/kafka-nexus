@@ -2,7 +2,7 @@
   "name": "kafka-nexus",
   "private": true,
   "version": "0.1.0",
-  "description": "Kafka Nexus \u2014 open-source Kafka management and observability platform",
+  "description": "Kafka Nexus — open-source Kafka management and observability platform",
   "license": "UNLICENSED",
   "engines": {
     "node": ">=22.0.0",
@@ -29,6 +29,7 @@
   },
   "devDependencies": {
     "@eslint/js": "^9.39.5",
+    "@stylistic/eslint-plugin": "^5.10.0",
     "@types/node": "^22.20.4",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^5.2.0",

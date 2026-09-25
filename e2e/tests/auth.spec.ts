@@ -76,6 +76,7 @@ test("admins see ACLs and the audit log, which records what they did", async ({ 
   await expect(page.getByText(/Produced to/)).toBeVisible();
   await page.getByRole("link", { name: "Audit log" }).click();
   const table = page.getByRole("table", { name: "Audit log" });
+
   await expect(table.getByText("message.produce")).toBeVisible();
   await expect(table).not.toContainText("audited payload");
 });

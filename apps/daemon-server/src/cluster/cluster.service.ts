@@ -20,6 +20,7 @@ export class ClusterService {
 
   resolve(clusterId?: string): string {
     const id = clusterId ?? this.manager.defaultClusterId;
+
     if (!id || !this.manager.hasCluster(id)) {
       throw new NexusError(
         "CLUSTER_NOT_FOUND",
@@ -29,6 +30,7 @@ export class ClusterService {
         },
       );
     }
+
     return id;
   }
 

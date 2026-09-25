@@ -62,6 +62,7 @@ export class ApiClient {
   ): Promise<z.output<S>> {
     const token = this.getToken();
     let res: Response;
+
     try {
       res = await this.fetchImpl(`${this.baseUrl}/api${path}`, {
         method,
@@ -79,8 +80,10 @@ export class ApiClient {
       );
     }
     const json: unknown = await res.json().catch(() => null);
+
     if (!res.ok) {
       const err = ApiErrorResponseSchema.safeParse(json);
+
       throw new ApiError(
         err.success
           ? err.data.error
@@ -94,12 +97,14 @@ export class ApiClient {
     }
     const parsed = z.object({ data: schema }).safeParse(json) as
       { success: true; data: { data: z.output<S> } } | { success: false };
+
     if (!parsed.success) {
       throw new ApiError(
         { code: "INTERNAL_ERROR", message: "Unexpected response shape from the daemon", retriable: false },
         res.status,
       );
     }
+
     return parsed.data.data;
   }
 

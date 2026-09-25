@@ -28,18 +28,22 @@ export class MetricsService implements OnApplicationShutdown {
 
   getClusterStatus(clusterId: string): Promise<ClusterStatus> {
     const slot = this.statusCache.get(clusterId) ?? { at: 0 };
+
     this.statusCache.set(clusterId, slot);
+
     if (slot.value && Date.now() - slot.at < STATUS_TTL_MS) return Promise.resolve(slot.value);
     slot.inflight ??= this.manager
       .checkHealth(clusterId)
       .then((value) => {
         slot.value = value;
         slot.at = Date.now();
+
         return value;
       })
       .finally(() => {
         slot.inflight = undefined;
       });
+
     return slot.inflight;
   }
 
@@ -52,6 +56,7 @@ export class MetricsService implements OnApplicationShutdown {
     const statuses = await Promise.all(list.map((c) => this.getClusterStatus(c.id)));
     const up = statuses.filter((s) => s.state !== "unavailable").length;
     const healthy = statuses.filter((s) => s.state === "connected").length;
+
     return {
       status: statuses.length > 0 && healthy === statuses.length ? "ok" : up > 0 ? "degraded" : "down",
       version: DAEMON_VERSION,
@@ -75,21 +80,29 @@ export class MetricsService implements OnApplicationShutdown {
     const tick = async () => {
       try {
         const v = await fn();
+
         if (!stopped) onValue(v);
       } catch (err) {
         const ne = isNexusError(err) ? err : toNexusError(err);
+
         this.logger.debug(`poll failed: ${ne.code}`);
+
         if (!stopped) onError(ne.toBody());
       }
+
       if (!stopped) timer = setTimeout(() => void tick(), intervalMs);
     };
+
     void tick();
     const stop = () => {
       stopped = true;
+
       if (timer) clearTimeout(timer);
       this.stops.delete(stop);
     };
+
     this.stops.add(stop);
+
     return stop;
   }
 

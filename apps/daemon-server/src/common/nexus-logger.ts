@@ -7,6 +7,7 @@ export function createNexusLogger(context: string): NexusLogger {
   const logger = new Logger(context);
   const fmt = (message: string, meta?: Record<string, unknown>) =>
     meta ? `${message} ${JSON.stringify(redactSecrets(meta))}` : message;
+
   return {
     debug: (m, meta) => logger.debug(fmt(m, meta)),
     info: (m, meta) => logger.log(fmt(m, meta)),

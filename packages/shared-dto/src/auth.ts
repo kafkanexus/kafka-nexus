@@ -3,9 +3,11 @@ import { ClusterIdSchema } from "./common.js";
 
 /** viewer: read-only · operator: + produce and topic-config changes · admin: + topic/ACL/partition management, audit log. */
 export const RoleSchema = z.enum(["viewer", "operator", "admin"]);
+
 export type Role = z.infer<typeof RoleSchema>;
 
 export const ROLE_RANK: Record<Role, number> = { viewer: 1, operator: 2, admin: 3 };
+
 export const hasRole = (actual: Role, required: Role): boolean => ROLE_RANK[actual] >= ROLE_RANK[required];
 
 export const MeSchema = z.object({
@@ -16,6 +18,7 @@ export const MeSchema = z.object({
   /** When true the daemon rejects every mutating operation regardless of role. */
   readOnly: z.boolean(),
 });
+
 export type Me = z.infer<typeof MeSchema>;
 
 export const AuditEntrySchema = z.object({
@@ -30,4 +33,5 @@ export const AuditEntrySchema = z.object({
   /** Non-sensitive facts (config keys changed, partition counts, payload SIZE — never message contents). */
   details: z.record(z.string(), z.unknown()).default({}),
 });
+
 export type AuditEntry = z.infer<typeof AuditEntrySchema>;

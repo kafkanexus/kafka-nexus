@@ -7,12 +7,15 @@ import { expect, test } from "@playwright/test";
  */
 const url = process.env.E2E_URL;
 const token = process.env.E2E_TOKEN;
+
 test.skip(!url, "set E2E_URL (and E2E_TOKEN if the daemon requires one) to run");
 
 test("external daemon: dashboard loads, signs in, shows live data", async ({ page }) => {
   const errors: string[] = [];
+
   page.on("pageerror", (e) => errors.push(e.message));
   await page.goto(url!);
+
   if (token) {
     await expect(page.getByText("API token required")).toBeVisible();
     await page.getByLabel("NEXUS_API_TOKEN").fill(token);

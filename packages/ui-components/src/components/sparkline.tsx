@@ -39,10 +39,12 @@ export function Sparkline({
   const coords = points.map((p) => {
     const x = pad + ((p.t - t0) / tSpan) * (width - pad * 2);
     const y = height - pad - ((p.value - min) / span) * (height - pad * 2);
+
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   });
   const latest = values[values.length - 1]!;
   const summary = `${label}: latest ${format(latest)}, min ${format(min)}, max ${format(max)} over ${points.length} samples`;
+
   return (
     <span className={cn("inline-flex items-center gap-2", className)}>
       <svg

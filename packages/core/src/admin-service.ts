@@ -69,9 +69,11 @@ export class AdminService {
       const ne = isNexusError(err)
         ? err
         : toNexusError(err, { context, topic, secrets: this.manager.secretsFor(this.clusterId) });
+
       if (ne.code === "BROKER_UNAVAILABLE" || ne.code === "TIMEOUT" || ne.code === "AUTHENTICATION_FAILED") {
         await this.manager.resetAdmin(this.clusterId);
       }
+
       throw ne;
     }
   }
@@ -87,8 +89,10 @@ export class AdminService {
   listTopics(): Promise<TopicMetadata[]> {
     return this.run("listing topics", async (admin) => {
       const names = await admin.listTopics();
+
       if (names.length === 0) return [];
       const { topics } = await admin.fetchTopicMetadata({ topics: names });
+
       return topics
         .map((t) => toTopicMetadata(t.name, t.partitions))
         .sort((a, b) => a.name.localeCompare(b.name));
@@ -98,6 +102,7 @@ export class AdminService {
   /** One topic including per-partition offsets (earliest, log end, high watermark). */
   getTopic(name: string): Promise<TopicMetadata> {
     const topic = this.validTopic(name);
+
     return this.run(
       `describing topic ${topic}`,
       async (admin) => {
@@ -106,9 +111,11 @@ export class AdminService {
           admin.fetchTopicOffsets(topic),
         ]);
         const meta = topics[0];
+
         if (!meta)
           throw new NexusError("TOPIC_NOT_FOUND", `Topic "${topic}" does not exist`, { details: { topic } });
         const byPartition = new Map(offsets.map((o) => [o.partition, o]));
+
         return toTopicMetadata(meta.name, meta.partitions, byPartition);
       },
       topic,
@@ -121,6 +128,7 @@ export class AdminService {
    */
   getTopicConfigs(name: string): Promise<TopicConfigs> {
     const topic = this.validTopic(name);
+
     return this.run(
       `reading configs of topic ${topic}`,
       async (admin) => {
@@ -129,8 +137,10 @@ export class AdminService {
           resources: [{ type: ConfigResourceTypes.TOPIC, name: topic }],
         });
         const res = resources[0];
+
         if (!res)
           throw new NexusError("TOPIC_NOT_FOUND", `Topic "${topic}" does not exist`, { details: { topic } });
+
         if (res.errorCode !== 0) {
           throw toNexusError(
             Object.assign(new Error(res.errorMessage || `DescribeConfigs failed (${res.errorCode})`), {
@@ -141,6 +151,7 @@ export class AdminService {
         }
         const entries: TopicConfigEntry[] = res.configEntries.map((e) => {
           const source = CONFIG_SOURCES[e.configSource] ?? "UNKNOWN";
+
           return {
             name: e.configName,
             value: e.isSensitive ? null : (e.configValue ?? null),
@@ -151,7 +162,9 @@ export class AdminService {
           };
         });
         const overrides: Record<string, string> = {};
+
         for (const e of entries) if (e.isOverride && e.value !== null) overrides[e.name] = e.value;
+
         return { topic, overrides, entries };
       },
       topic,
@@ -180,6 +193,7 @@ export class AdminService {
       dryRun: options.dryRun ?? false,
       allowDestructive: options.allowDestructive ?? false,
     });
+
     if (!parsed.success) {
       throw new NexusError("INVALID_CONFIGURATION", "Invalid topic configuration", {
         details: { issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) },
@@ -197,23 +211,29 @@ export class AdminService {
     }
     const effective = new Map(current.entries.map((e) => [e.name, e.value]));
     const changes: TopicConfigUpdateResult["changes"] = [];
+
     for (const [key, to] of Object.entries(parsed.data.configs)) {
       const entry = current.entries.find((e) => e.name === key);
+
       if (entry?.readOnly) {
         throw new NexusError("INVALID_CONFIGURATION", `Config "${key}" is read-only`, {
           details: { topic, key },
         });
       }
+
       if (effective.get(key) === to && current.overrides[key] === to) continue;
       changes.push({ key, from: current.overrides[key] ?? null, to });
     }
+
     for (const key of parsed.data.reset) {
       // Resetting a key that has no override is a no-op, not an error.
       if (key in current.overrides) changes.push({ key, from: current.overrides[key] ?? null, to: null });
     }
+
     if (changes.length === 0) return { topic, applied: false, dryRun, changes };
 
     const risky = changes.filter((c) => isDestructive(c.key, effective.get(c.key) ?? null, c.to));
+
     if (risky.length > 0 && !allowDestructive) {
       throw new NexusError(
         "DESTRUCTIVE_CHANGE_REQUIRES_CONFIRMATION",
@@ -223,6 +243,7 @@ export class AdminService {
     }
 
     const merged = { ...current.overrides };
+
     for (const c of changes) {
       if (c.to === null) delete merged[c.key];
       else merged[c.key] = c.to;
@@ -242,6 +263,7 @@ export class AdminService {
         }),
       topic,
     );
+
     return {
       topic,
       applied: !dryRun,
@@ -255,9 +277,11 @@ export class AdminService {
     return this.run("listing consumer groups", async (admin) => {
       const { groups } = await admin.listGroups();
       const summaries = groups.map((g) => ({ groupId: g.groupId, protocolType: g.protocolType }));
+
       if (summaries.length === 0) return [];
       const { groups: described } = await admin.describeGroups(summaries.map((g) => g.groupId));
       const state = new Map(described.map((g) => [g.groupId, g.state]));
+
       return summaries
         .map((g): ConsumerGroupSummary => ({ ...g, state: state.get(g.groupId) }))
         .sort((a, b) => a.groupId.localeCompare(b.groupId));
@@ -272,11 +296,13 @@ export class AdminService {
     const details = await this.run(`describing consumer group ${id}`, async (admin) => {
       const { groups } = await admin.describeGroups([id]);
       const g = groups[0];
+
       if (!g || g.state === "Dead") {
         throw new NexusError("GROUP_NOT_FOUND", `Consumer group "${id}" does not exist`, {
           details: { groupId: id },
         });
       }
+
       return {
         groupId: g.groupId,
         state: g.state,
@@ -290,15 +316,18 @@ export class AdminService {
         })),
       } satisfies ConsumerGroupDetails;
     });
+
     return options.includeLag ? { ...details, lag: await this.getConsumerGroupLag(id) } : details;
   }
 
   /** Lag = log end offset − committed offset, per partition (uncommitted partitions count from the log start). */
   getConsumerGroupLag(groupId: string): Promise<ConsumerGroupLag> {
     const id = this.validGroup(groupId);
+
     return this.run(`computing lag of group ${id}`, async (admin) => {
       // OffsetFetch answers "no offsets" for unknown groups instead of failing, so check existence explicitly.
       const { groups } = await admin.describeGroups([id]);
+
       if (!groups[0] || groups[0].state === "Dead") {
         throw new NexusError("GROUP_NOT_FOUND", `Consumer group "${id}" does not exist`, {
           details: { groupId: id },
@@ -309,9 +338,11 @@ export class AdminService {
       // other partitions it has never committed, and those are where lag hides. Include every
       // partition of every topic the group has committed to or is currently assigned.
       const topics = new Set(committed.map((t) => t.topic));
+
       for (const m of groups[0].members)
         for (const a of decodeAssignment(m.memberAssignment)) topics.add(a.topic);
       const commits = new Map<string, Map<number, string>>();
+
       for (const t of committed)
         commits.set(t.topic, new Map(t.partitions.map((p) => [p.partition, p.offset])));
       const offsetsByTopic = new Map(
@@ -320,6 +351,7 @@ export class AdminService {
         ),
       );
       const partitions: PartitionLag[] = [];
+
       for (const [topic, offsets] of offsetsByTopic) {
         for (const end of offsets) {
           const raw = commits.get(topic)?.get(end.partition);
@@ -328,6 +360,7 @@ export class AdminService {
           // auto.offset.reset=latest would begin at the end), which is why committedOffset is null.
           const base = hasCommit ? BigInt(raw) : BigInt(end.low);
           const lag = BigInt(end.high) - base;
+
           partitions.push({
             topic,
             partition: end.partition,
@@ -339,7 +372,9 @@ export class AdminService {
       }
       partitions.sort((a, b) => a.topic.localeCompare(b.topic) || a.partition - b.partition);
       const perTopic = new Map<string, number>();
+
       for (const p of partitions) perTopic.set(p.topic, (perTopic.get(p.topic) ?? 0) + p.lag);
+
       return {
         groupId: id,
         totalLag: partitions.reduce((n, p) => n + p.lag, 0),
@@ -365,13 +400,16 @@ export class AdminService {
             (a) => a.fetchTopicOffsets(name),
             name,
           );
+
           out[name] = offsets.reduce((n, o) => n + Number(o.high), 0);
         } catch {
           /* deleted or unreadable: skip this sample */
         }
       }
     };
+
     await Promise.all(Array.from({ length: Math.min(concurrency, topics.length) }, worker));
+
     return out;
   }
 
@@ -380,11 +418,13 @@ export class AdminService {
   /** Creates a topic and returns its metadata. Fails with TOPIC_ALREADY_EXISTS instead of silently no-oping. */
   async createTopic(input: CreateTopicInput): Promise<TopicMetadata> {
     const parsed = CreateTopicSchema.safeParse(input);
+
     if (!parsed.success) throw invalid("Invalid topic definition", parsed.error);
     const t = parsed.data;
     // KafkaJS createTopics answers `false` both for "already existed" and for its own retried request
     // (first attempt succeeded but its reply was lost), so check existence up front instead.
     const existing = await this.run("checking existing topics", (admin) => admin.listTopics());
+
     if (existing.includes(t.name)) {
       throw new NexusError("TOPIC_ALREADY_EXISTS", `Topic "${t.name}" already exists`, {
         details: { topic: t.name },
@@ -406,6 +446,7 @@ export class AdminService {
         }),
       t.name,
     );
+
     // Other brokers learn about the topic asynchronously: wait until it is readable before returning.
     return this.untilReadable(t.name, t.partitions, { tolerateMissing: true });
   }
@@ -416,8 +457,10 @@ export class AdminService {
    */
   async deleteTopic(name: string, confirmName: string): Promise<void> {
     const topic = this.validTopic(name);
+
     if (topic.startsWith("__"))
       throw new NexusError("INVALID_TOPIC", "Internal topics cannot be deleted", { details: { topic } });
+
     if (confirmName !== topic) {
       throw new NexusError(
         "DESTRUCTIVE_CHANGE_REQUIRES_CONFIRMATION",
@@ -427,11 +470,13 @@ export class AdminService {
     }
     await this.getTopic(topic); // 404 (TOPIC_NOT_FOUND) instead of a silent success for typos
     await this.run(`deleting topic ${topic}`, (admin) => admin.deleteTopics({ topics: [topic] }), topic);
+
     // Deletion completes asynchronously on the brokers; wait (bounded) so the next listing is accurate.
     for (let i = 0; i < 40; i++) {
       const names = await this.run("checking topic deletion", (admin) => admin.listTopics()).catch(
         () => undefined,
       );
+
       if (names && !names.includes(topic)) return;
       await this.settle();
     }
@@ -443,10 +488,12 @@ export class AdminService {
    */
   private async untilConfigsApplied(topic: string, expected: Record<string, string>): Promise<TopicConfigs> {
     let last = await this.getTopicConfigs(topic);
+
     for (let i = 0; i < 40 && !sameOverrides(last.overrides, expected); i++) {
       await this.settle();
       last = await this.getTopicConfigs(topic);
     }
+
     return last;
   }
 
@@ -461,20 +508,25 @@ export class AdminService {
     opts: { tolerateMissing?: boolean } = {},
   ): Promise<TopicMetadata> {
     let last: unknown;
+
     for (let attempt = 0; attempt < 40; attempt++) {
       try {
         const t = await this.getTopic(topic);
+
         if (t.partitionCount >= partitions && t.offlinePartitions === 0) return t;
       } catch (err) {
         // A just-created topic may not be visible on the broker we asked yet.
         const transient =
           isNexusError(err) && (err.retriable || (opts.tolerateMissing && err.code === "TOPIC_NOT_FOUND"));
+
         if (!transient) throw err;
         last = err;
       }
       await this.settle();
     }
+
     if (last) throw last;
+
     return this.getTopic(topic);
   }
 
@@ -482,8 +534,10 @@ export class AdminService {
   async increasePartitions(name: string, totalCount: number): Promise<TopicMetadata> {
     const topic = this.validTopic(name);
     const parsed = IncreasePartitionsSchema.safeParse({ totalCount });
+
     if (!parsed.success) throw invalid("Invalid partition count", parsed.error);
     const current = await this.getTopic(topic);
+
     if (parsed.data.totalCount <= current.partitionCount) {
       throw new NexusError(
         "INVALID_CONFIGURATION",
@@ -498,6 +552,7 @@ export class AdminService {
       (admin) => admin.createPartitions({ topicPartitions: [{ topic, count: parsed.data.totalCount }] }),
       topic,
     );
+
     // New partitions need a moment to elect leaders; reading offsets before that fails with
     // NOT_LEADER_FOR_PARTITION on a real broker. Wait (bounded) until the topic is fully readable.
     return this.untilReadable(topic, parsed.data.totalCount);
@@ -510,18 +565,22 @@ export class AdminService {
   ): Promise<void> {
     const topic = this.validTopic(name);
     const parsed = ReassignPartitionsSchema.safeParse({ partitions: assignments });
+
     if (!parsed.success) throw invalid("Invalid reassignment", parsed.error);
     const meta = await this.getTopic(topic);
     const known = new Set(meta.partitions.map((p) => p.partitionId));
     const brokers = new Set((await this.describeCluster()).brokers.map((b) => b.nodeId));
+
     for (const a of parsed.data.partitions) {
       if (!known.has(a.partition))
         throw new NexusError("INVALID_CONFIGURATION", `Partition ${a.partition} does not exist`, {
           details: { topic },
         });
+
       if (new Set(a.replicas).size !== a.replicas.length)
         throw new NexusError("INVALID_CONFIGURATION", `Duplicate replicas for partition ${a.partition}`);
       const unknown = a.replicas.filter((r) => !brokers.has(r));
+
       if (unknown.length)
         throw new NexusError("INVALID_CONFIGURATION", `Unknown broker id(s): ${unknown.join(", ")}`, {
           details: { topic },
@@ -548,10 +607,12 @@ export class AdminService {
   /** Reassignments currently in progress (optionally for one topic). */
   listReassignments(name?: string): Promise<PartitionReassignment[]> {
     const topic = name === undefined ? undefined : this.validTopic(name);
+
     return this.run("listing partition reassignments", async (admin) => {
       const res = await admin.listPartitionReassignments(
         topic ? { topics: [{ topic, partitions: [] }] } : {},
       );
+
       return res.topics
         .flatMap((t) =>
           t.partitions.map((p) => ({
@@ -580,6 +641,7 @@ export class AdminService {
         operation: AclOperationTypes.ANY,
         permissionType: AclPermissionTypes.ANY,
       });
+
       return res.resources.flatMap((r) =>
         r.acls.map((a) => ({
           resourceType: fromEnum(RESOURCE_TYPE, r.resourceType) ?? "topic",
@@ -596,34 +658,43 @@ export class AdminService {
 
   async createAcl(input: AclEntryInput): Promise<AclEntry> {
     const parsed = AclEntrySchema.safeParse(input);
+
     if (!parsed.success) throw invalid("Invalid ACL", parsed.error);
     const a = parsed.data;
+
     await this.run("creating ACL", (admin) => admin.createAcls({ acl: [toKafkaAcl(a)] }));
+
     return a;
   }
 
   /** Deletes ACLs exactly matching the entry; returns how many were removed. */
   async deleteAcl(input: AclEntryInput): Promise<number> {
     const parsed = AclEntrySchema.safeParse(input);
+
     if (!parsed.success) throw invalid("Invalid ACL", parsed.error);
     const res = await this.run("deleting ACL", (admin) =>
       admin.deleteAcls({ filters: [toKafkaAcl(parsed.data)] }),
     );
+
     return res.filterResponses.reduce((n, f) => n + f.matchingAcls.length, 0);
   }
 
   private validTopic(name: string): string {
     const r = TopicNameSchema.safeParse(name);
+
     if (!r.success)
       throw new NexusError("INVALID_TOPIC", `Invalid topic name`, {
         details: { issues: r.error.issues.map((i) => i.message) },
       });
+
     return r.data;
   }
 
   private validGroup(id: string): string {
     const r = ConsumerGroupIdSchema.safeParse(id);
+
     if (!r.success) throw new NexusError("VALIDATION_ERROR", "Invalid consumer group id");
+
     return r.data;
   }
 }
@@ -671,6 +742,7 @@ function toKafkaAcl(a: AclEntry) {
 
 function sameOverrides(a: Record<string, string>, b: Record<string, string>): boolean {
   const ka = Object.keys(a);
+
   return ka.length === Object.keys(b).length && ka.every((k) => a[k] === b[k]);
 }
 
@@ -686,12 +758,16 @@ function invalid(
 function isDestructive(key: string, currentEffective: string | null, next: string | null): boolean {
   // Resetting to the broker default can change what is retained; the default is unknown here, so be conservative.
   if (next === null) return key === "retention.ms" || key === "retention.bytes" || key === "cleanup.policy";
+
   switch (key) {
     case "retention.ms":
     case "retention.bytes": {
       if (next === "-1") return false; // unlimited never deletes more
+
       if (key === "retention.ms" && Number(next) < RETENTION_FLOOR_MS) return true;
+
       if (currentEffective === null) return false;
+
       return currentEffective === "-1" || Number(next) < Number(currentEffective);
     }
     case "cleanup.policy":
@@ -733,6 +809,7 @@ function toTopicMetadata(
   const partitions: PartitionDetails[] = parts
     .map((p) => {
       const o = offsets?.get(p.partitionId);
+
       return {
         partitionId: p.partitionId,
         leader: p.leader,
@@ -747,6 +824,7 @@ function toTopicMetadata(
       };
     })
     .sort((a, b) => a.partitionId - b.partitionId);
+
   return {
     name,
     isInternal: name.startsWith("__"),
@@ -761,22 +839,30 @@ function toTopicMetadata(
 /** Decodes the consumer-protocol MemberAssignment blob (v0/v1) into topic → partitions. */
 function decodeAssignment(buf: Buffer | undefined): Array<{ topic: string; partitions: number[] }> {
   if (!buf || buf.length < 6) return [];
+
   try {
     let o = 2; // version int16
     const topicCount = buf.readInt32BE(o);
+
     o += 4;
     const out: Array<{ topic: string; partitions: number[] }> = [];
+
     for (let i = 0; i < topicCount; i++) {
       const len = buf.readInt16BE(o);
+
       o += 2;
       const topic = buf.toString("utf8", o, o + len);
+
       o += len;
       const n = buf.readInt32BE(o);
+
       o += 4;
       const partitions: number[] = [];
+
       for (let j = 0; j < n; j++, o += 4) partitions.push(buf.readInt32BE(o));
       out.push({ topic, partitions: partitions.sort((a, b) => a - b) });
     }
+
     return out;
   } catch {
     return [];

@@ -18,6 +18,7 @@ export const PartitionDetailsSchema = z.object({
   messageCount: z.string().optional(),
   underReplicated: z.boolean(),
 });
+
 export type PartitionDetails = z.infer<typeof PartitionDetailsSchema>;
 
 export const TopicMetadataSchema = z.object({
@@ -30,6 +31,7 @@ export const TopicMetadataSchema = z.object({
   offlinePartitions: z.number().int(),
   partitions: z.array(PartitionDetailsSchema),
 });
+
 export type TopicMetadata = z.infer<typeof TopicMetadataSchema>;
 
 export const TopicConfigSourceSchema = z.enum([
@@ -40,6 +42,7 @@ export const TopicConfigSourceSchema = z.enum([
   "DEFAULT_CONFIG",
   "UNKNOWN",
 ]);
+
 export type TopicConfigSource = z.infer<typeof TopicConfigSourceSchema>;
 
 export const TopicConfigEntrySchema = z.object({
@@ -52,6 +55,7 @@ export const TopicConfigEntrySchema = z.object({
   readOnly: z.boolean(),
   sensitive: z.boolean(),
 });
+
 export type TopicConfigEntry = z.infer<typeof TopicConfigEntrySchema>;
 
 export const TopicConfigsSchema = z.object({
@@ -61,17 +65,20 @@ export const TopicConfigsSchema = z.object({
   /** Every config Kafka reported for the topic (effective values + where they came from). */
   entries: z.array(TopicConfigEntrySchema),
 });
+
 export type TopicConfigs = z.infer<typeof TopicConfigsSchema>;
 
 export const TopicDetailsSchema = TopicMetadataSchema.extend({
   configs: TopicConfigsSchema.optional(),
 });
+
 export type TopicDetails = z.infer<typeof TopicDetailsSchema>;
 
 // ---- Config overrides -------------------------------------------------------------------------
 
 /** Kafka config keys are dot-separated lowercase-ish identifiers. */
 export const TOPIC_CONFIG_KEY_REGEX = /^[a-zA-Z][a-zA-Z0-9._-]{0,127}$/;
+
 export const TopicConfigKeySchema = z.string().regex(TOPIC_CONFIG_KEY_REGEX, "Invalid topic config key");
 
 export const CLEANUP_POLICIES = ["delete", "compact", "compact,delete", "delete,compact"] as const;
@@ -123,16 +130,21 @@ export const TopicConfigOverrideSchema = z
         message: "Provide at least one config to set or reset",
       });
     }
+
     for (const key of body.reset) {
       if (key in body.configs)
         ctx.addIssue({ code: "custom", path: ["reset", key], message: "A key cannot be both set and reset" });
     }
+
     for (const [key, value] of Object.entries(body.configs)) {
       const err = KNOWN_TOPIC_CONFIG_VALIDATORS[key]?.(value);
+
       if (err) ctx.addIssue({ code: "custom", path: ["configs", key], message: err });
     }
   });
+
 export type TopicConfigOverride = z.infer<typeof TopicConfigOverrideSchema>;
+
 export type TopicConfigOverrideInput = z.input<typeof TopicConfigOverrideSchema>;
 
 export const TopicConfigUpdateResultSchema = z.object({
@@ -143,6 +155,7 @@ export const TopicConfigUpdateResultSchema = z.object({
   changes: z.array(z.object({ key: z.string(), from: z.string().nullable(), to: z.string().nullable() })),
   configs: TopicConfigsSchema.optional(),
 });
+
 export type TopicConfigUpdateResult = z.infer<typeof TopicConfigUpdateResultSchema>;
 
 // ---- Topic lifecycle ---------------------------------------------------------------------------
@@ -153,14 +166,18 @@ export const CreateTopicSchema = z.object({
   replicationFactor: z.number().int().min(1).max(20).default(1),
   configs: z.record(TopicConfigKeySchema, TopicConfigValueSchema).default({}),
 });
+
 export type CreateTopic = z.infer<typeof CreateTopicSchema>;
+
 export type CreateTopicInput = z.input<typeof CreateTopicSchema>;
 
 /** Deleting a topic destroys its data: the caller must type the topic name back. */
 export const DeleteTopicSchema = z.object({ confirmName: z.string() });
+
 export type DeleteTopic = z.infer<typeof DeleteTopicSchema>;
 
 export const IncreasePartitionsSchema = z.object({ totalCount: z.number().int().min(2).max(10_000) });
+
 export type IncreasePartitions = z.infer<typeof IncreasePartitionsSchema>;
 
 export const ReassignPartitionsSchema = z.object({
@@ -174,6 +191,7 @@ export const ReassignPartitionsSchema = z.object({
     .min(1)
     .max(1000),
 });
+
 export type ReassignPartitions = z.infer<typeof ReassignPartitionsSchema>;
 
 export const PartitionReassignmentSchema = z.object({
@@ -183,6 +201,7 @@ export const PartitionReassignmentSchema = z.object({
   addingReplicas: z.array(z.number().int()),
   removingReplicas: z.array(z.number().int()),
 });
+
 export type PartitionReassignment = z.infer<typeof PartitionReassignmentSchema>;
 
 // ---- Producing ---------------------------------------------------------------------------------
@@ -197,7 +216,9 @@ export const ProduceRequestSchema = z.object({
   headers: z.record(z.string().min(1).max(256), z.string().max(8192)).default({}),
   partition: z.number().int().min(0).optional(),
 });
+
 export type ProduceRequest = z.infer<typeof ProduceRequestSchema>;
+
 export type ProduceRequestInput = z.input<typeof ProduceRequestSchema>;
 
 export const ProduceResultSchema = z.object({
@@ -207,12 +228,15 @@ export const ProduceResultSchema = z.object({
   timestamp: z.string(),
   sizeBytes: z.number().int(),
 });
+
 export type ProduceResult = z.infer<typeof ProduceResultSchema>;
 
 // ---- ACLs --------------------------------------------------------------------------------------
 
 export const AclResourceTypeSchema = z.enum(["topic", "group", "cluster", "transactionalId"]);
+
 export const AclPatternTypeSchema = z.enum(["literal", "prefixed"]);
+
 export const AclOperationSchema = z.enum([
   "all",
   "read",
@@ -226,6 +250,7 @@ export const AclOperationSchema = z.enum([
   "alterConfigs",
   "idempotentWrite",
 ]);
+
 export const AclPermissionSchema = z.enum(["allow", "deny"]);
 
 export const AclEntrySchema = z.object({
@@ -240,7 +265,9 @@ export const AclEntrySchema = z.object({
   operation: AclOperationSchema,
   permission: AclPermissionSchema,
 });
+
 export type AclEntry = z.infer<typeof AclEntrySchema>;
+
 export type AclEntryInput = z.input<typeof AclEntrySchema>;
 
 export const AclFilterSchema = z.object({
@@ -248,4 +275,5 @@ export const AclFilterSchema = z.object({
   resourceName: z.string().max(256).optional(),
   principal: z.string().max(256).optional(),
 });
+
 export type AclFilter = z.infer<typeof AclFilterSchema>;

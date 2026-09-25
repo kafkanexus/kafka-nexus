@@ -5,6 +5,7 @@ import { FakeSocket, sampleMessage } from "./fake-socket";
 function setup() {
   const socket = new FakeSocket();
   const client = new RealtimeClient({ url: "http://x", socketFactory: () => socket });
+
   return { socket, client };
 }
 
@@ -12,6 +13,7 @@ describe("RealtimeClient", () => {
   it("tracks connection state through connect / drop / reconnect", () => {
     const { socket, client } = setup();
     const states: string[] = [];
+
     client.subscribeState(() => states.push(client.getState().status));
     expect(client.getState().status).toBe("connecting");
     client.connect();
@@ -26,6 +28,7 @@ describe("RealtimeClient", () => {
     const { socket, client } = setup();
     const a = vi.fn();
     const b = vi.fn();
+
     client.connect();
     client.subscribeTopic({ topic: "orders" }, { onMessage: a });
     client.subscribeTopic({ topic: "payments" }, { onMessage: b });
@@ -42,6 +45,7 @@ describe("RealtimeClient", () => {
   it("drops malformed and unknown-subscription events without throwing", () => {
     const { socket, client } = setup();
     const h = vi.fn();
+
     client.connect();
     socket.serverConnects();
     client.subscribeTopic({ topic: "orders" }, { onMessage: h });
@@ -56,6 +60,7 @@ describe("RealtimeClient", () => {
   it("re-subscribes after reconnect from the live edge and flags the resume", () => {
     const { socket, client } = setup();
     const onSubscribed = vi.fn();
+
     client.connect();
     socket.serverConnects();
     client.subscribeTopic(
@@ -66,6 +71,7 @@ describe("RealtimeClient", () => {
     socket.serverDrops();
     socket.serverConnects();
     const subs = socket.emitted.filter((e) => e.event === "topic.subscribe");
+
     expect(subs).toHaveLength(2);
     expect(subs[1]!.payload.start).toEqual({ type: "latest" });
     expect(onSubscribed).toHaveBeenLastCalledWith({ resumed: true });
@@ -74,9 +80,11 @@ describe("RealtimeClient", () => {
   it("unsubscribe releases the server subscription and stops delivery", () => {
     const { socket, client } = setup();
     const h = vi.fn();
+
     client.connect();
     socket.serverConnects();
     const stop = client.subscribeTopic({ topic: "orders" }, { onMessage: h });
+
     stop();
     expect(socket.emitted.at(-1)).toMatchObject({
       event: "topic.unsubscribe",
@@ -88,16 +96,20 @@ describe("RealtimeClient", () => {
 
   it("releases a subscription that was cancelled while its ack was in flight", () => {
     const { socket, client } = setup();
+
     socket.autoAck = false;
     client.connect();
     socket.serverConnects();
     let ack: ((r: unknown) => void) | undefined;
     const origEmit = socket.emit.bind(socket);
+
     socket.emit = (event: string, payload?: unknown, cb?: (...a: any[]) => void) => {
       if (event === "topic.subscribe") ack = cb;
+
       return origEmit(event, payload, cb);
     };
     const stop = client.subscribeTopic({ topic: "orders" }, { onMessage: () => {} });
+
     stop();
     ack!({ ok: true, subscriptionId: "late-1" });
     expect(socket.emitted.at(-1)).toMatchObject({
@@ -110,6 +122,7 @@ describe("RealtimeClient", () => {
     const { socket, client } = setup();
     const onError = vi.fn();
     const onEnded = vi.fn();
+
     client.connect();
     socket.serverConnects();
     client.subscribeTopic({ topic: "orders" }, { onMessage: () => {}, onError, onEnded });
@@ -122,8 +135,10 @@ describe("RealtimeClient", () => {
     expect(onEnded).toHaveBeenCalledWith({ subscriptionId: "srv-1", reason: "limit_reached", delivered: 5 });
 
     const rejected = vi.fn();
+
     socket.emit = (event: string, _p?: unknown, cb?: (...a: any[]) => void) => {
       cb?.({ ok: false, error: { code: "RATE_LIMITED", message: "too many", retriable: false } });
+
       return socket;
     };
     client.subscribeCluster({ cluster: "default" }, { onStatus: () => {}, onError: rejected });
@@ -134,6 +149,7 @@ describe("RealtimeClient", () => {
     const { socket, client } = setup();
     const onLag = vi.fn();
     const onStatus = vi.fn();
+
     client.connect();
     socket.serverConnects();
     client.subscribeLag({ groupId: "g" }, { onLag });
@@ -163,6 +179,7 @@ describe("RealtimeClient", () => {
   it("reconnect() re-authenticates while keeping subscriptions (token changed)", () => {
     const { socket, client } = setup();
     const connect = vi.spyOn(socket, "connect");
+
     client.connect();
     socket.serverConnects();
     client.subscribeCluster({}, { onStatus: () => {} });
@@ -178,6 +195,7 @@ describe("RealtimeClient", () => {
   it("stops retrying on UNAUTHORIZED but keeps retrying other connection errors", () => {
     const { socket, client } = setup();
     const disconnect = vi.spyOn(socket, "disconnect");
+
     client.connect();
     socket.serverError("xhr poll error");
     expect(client.getState()).toMatchObject({ status: "reconnecting", error: "Cannot reach daemon" });

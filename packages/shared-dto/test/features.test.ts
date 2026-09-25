@@ -19,6 +19,7 @@ describe("topic override with reset", () => {
       true,
     );
     const reset = TopicConfigOverrideSchema.parse({ reset: ["retention.ms"] });
+
     expect(reset.configs).toEqual({});
     expect(
       TopicConfigOverrideSchema.safeParse({ configs: { "segment.ms": "5000" }, reset: ["retention.ms"] })
@@ -66,6 +67,7 @@ describe("topic creation, producing, reassignment, ACL schemas", () => {
       operation: "read",
       permission: "allow",
     };
+
     expect(AclEntrySchema.parse(acl)).toMatchObject({ patternType: "literal", host: "*" });
     expect(AclEntrySchema.safeParse({ ...acl, principal: "alice" }).success).toBe(false);
     expect(AclEntrySchema.safeParse({ ...acl, operation: "sudo" }).success).toBe(false);
@@ -96,6 +98,7 @@ describe("roles and new SASL mechanisms", () => {
       securityProtocol: "SASL_SSL",
       sasl: { mechanism: "aws", authorizationIdentity: "A", accessKeyId: "K", secretAccessKey: "awssecret" },
     });
+
     expect(JSON.stringify([toPublicClusterConfig(o), toPublicClusterConfig(a)])).not.toMatch(
       /topsecret|awssecret/,
     );
@@ -114,6 +117,7 @@ describe("webview protocol", () => {
     ]) {
       expect(isAllowedApiPath(ok)).toBe(true);
     }
+
     for (const bad of [
       "/metrics",
       "/api",

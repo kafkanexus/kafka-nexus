@@ -54,6 +54,7 @@ function collectSecrets(cfg: ClusterConfig): string[] {
       : sasl?.mechanism === "aws"
         ? [sasl.secretAccessKey, sasl.sessionToken]
         : [sasl?.password];
+
   return [...saslSecrets, cfg.ssl?.passphrase, cfg.schemaRegistry?.auth?.password].filter(
     (s): s is string => typeof s === "string" && s.length > 0,
   );
@@ -73,6 +74,7 @@ export function buildKafkaConfig(cfg: ClusterConfig, logger: NexusLogger): Kafka
         }
       : true
     : undefined;
+
   return {
     clientId: cfg.clientId,
     brokers: cfg.bootstrapServers,
@@ -91,6 +93,7 @@ export function buildKafkaConfig(cfg: ClusterConfig, logger: NexusLogger): Kafka
         : entry.level <= logLevel.ERROR
           ? "error"
           : "warn";
+
       logger[level](`kafkajs: ${entry.log.message}`, { cluster: cfg.id, kafkajsLogger: entry.namespace });
     },
   };
@@ -98,10 +101,13 @@ export function buildKafkaConfig(cfg: ClusterConfig, logger: NexusLogger): Kafka
 
 function buildSasl(cfg: ClusterConfig): KafkaConfig["sasl"] {
   const s = cfg.sasl;
+
   if (!s) return undefined;
+
   if (s.mechanism === "oauthbearer") {
     return { mechanism: "oauthbearer", oauthBearerProvider: createOAuthTokenProvider(s) };
   }
+
   if (s.mechanism === "aws") {
     return {
       mechanism: "aws",
@@ -111,6 +117,7 @@ function buildSasl(cfg: ClusterConfig): KafkaConfig["sasl"] {
       sessionToken: s.sessionToken,
     };
   }
+
   return s as KafkaConfig["sasl"]; // plain / scram-*: { mechanism, username, password }
 }
 
@@ -137,6 +144,7 @@ export class KafkaClientManager {
   /** Validates and registers a cluster. Does not connect; connections are lazy and reused. */
   registerCluster(input: ClusterConfigInput): PublicClusterConfig {
     const parsed = ClusterConfigSchema.safeParse(input);
+
     if (!parsed.success) {
       throw new NexusError("INVALID_CONFIGURATION", "Invalid cluster configuration", {
         // Issue paths/messages never include the offending values.
@@ -144,6 +152,7 @@ export class KafkaClientManager {
       });
     }
     const config = parsed.data;
+
     if (this.clusters.has(config.id)) {
       throw new NexusError("INVALID_CONFIGURATION", `Cluster "${config.id}" is already registered`);
     }
@@ -163,17 +172,20 @@ export class KafkaClientManager {
       consumerService: undefined as unknown as ConsumerService,
       producerService: undefined as unknown as ProducerService,
     };
+
     if (entry.registry) entry.decoder = new SchemaDecoder(entry.registry);
     entry.adminService = new AdminService(this, config.id);
     entry.consumerService = new ConsumerService(this, config.id, this.logger);
     entry.producerService = new ProducerService(this, config.id);
     this.clusters.set(config.id, entry);
     this.logger.info("cluster registered", { cluster: config.id });
+
     return toPublicClusterConfig(config);
   }
 
   async removeCluster(id: string): Promise<void> {
     const entry = this.entry(id);
+
     await this.disconnect(id);
     this.clusters.delete(entry.config.id);
   }
@@ -193,8 +205,10 @@ export class KafkaClientManager {
 
   private entry(id: string): ClusterEntry {
     const e = this.clusters.get(id);
+
     if (!e)
       throw new NexusError("CLUSTER_NOT_FOUND", `Unknown cluster "${id}"`, { details: { cluster: id } });
+
     return e;
   }
 
@@ -222,31 +236,38 @@ export class KafkaClientManager {
 
   schemaRegistry(id: string): SchemaRegistryClient {
     const reg = this.entry(id).registry;
+
     if (!reg)
       throw new NexusError(
         "SCHEMA_REGISTRY_NOT_CONFIGURED",
         `Cluster "${id}" has no Schema Registry configured`,
       );
+
     return reg;
   }
 
   /** Connected, shared admin client (connections are reused; concurrent callers share one connect). */
   async getAdminClient(id: string): Promise<Admin> {
     const e = this.entry(id);
+
     if (e.admin) return e.admin;
     e.adminConnecting ??= (async () => {
       const admin = e.kafka.admin();
+
       try {
         await admin.connect();
       } catch (err) {
         await admin.disconnect().catch(() => undefined);
+
         throw err;
       }
       e.admin = admin;
+
       return admin;
     })().finally(() => {
       e.adminConnecting = undefined;
     });
+
     return e.adminConnecting;
   }
 
@@ -259,11 +280,13 @@ export class KafkaClientManager {
   async withAdmin<T>(id: string, fn: (admin: Admin) => Promise<T>): Promise<T> {
     for (let attempt = 0; ; attempt++) {
       const admin = await this.getAdminClient(id);
+
       try {
         return await fn(admin);
       } catch (err) {
         if (!isUnknownTopicError(err)) throw err;
         this.retireAdmin(id, admin);
+
         if (attempt >= 1) throw err;
       }
     }
@@ -272,8 +295,11 @@ export class KafkaClientManager {
   /** Detaches `admin` (if still current) and disconnects it after a grace period for in-flight calls. */
   private retireAdmin(id: string, admin: Admin): void {
     const e = this.clusters.get(id);
+
     if (!e) return;
+
     if (e.admin === admin) e.admin = undefined;
+
     if (e.retired.has(admin)) return;
     e.retired.add(admin);
     setTimeout(() => {
@@ -286,6 +312,7 @@ export class KafkaClientManager {
   async resetAdmin(id: string): Promise<void> {
     const e = this.clusters.get(id);
     const admin = e?.admin;
+
     if (!e || !admin) return;
     e.admin = undefined;
     await admin.disconnect().catch(() => undefined);
@@ -293,6 +320,7 @@ export class KafkaClientManager {
 
   private async closeRetired(e: ClusterEntry): Promise<void> {
     const old = [...e.retired];
+
     e.retired.clear();
     await Promise.allSettled(old.map((a) => a.disconnect()));
   }
@@ -300,6 +328,7 @@ export class KafkaClientManager {
   /** Text safe to show to clients: this cluster's secrets removed. */
   sanitize(id: string, text: string): string {
     const e = this.clusters.get(id);
+
     return e ? scrubSecrets(text, e.secrets) : text;
   }
 
@@ -321,11 +350,13 @@ export class KafkaClientManager {
       checkedAt: new Date().toISOString(),
       schemaRegistry: e.registry ? "unavailable" : "not_configured",
     };
+
     try {
       const desc = await withTimeout(
         this.getAdminClient(id).then((a) => a.describeCluster()),
         this.healthTimeoutMs,
       );
+
       status.kafkaClusterId = desc.clusterId ?? null;
       status.brokers = desc.brokers.map((b) => ({ nodeId: b.nodeId, host: b.host, port: b.port }));
       status.controllerId = desc.controller ?? null;
@@ -334,8 +365,10 @@ export class KafkaClientManager {
     } catch (err) {
       await this.resetAdmin(id);
       const ne = toNexusError(err, { context: "cluster health check", secrets: e.secrets });
+
       status.error = { code: ne.code, message: ne.message };
     }
+
     if (e.registry) {
       try {
         await e.registry.ping();
@@ -344,11 +377,13 @@ export class KafkaClientManager {
         if (status.state === "connected") status.state = "degraded";
       }
     }
+
     return status;
   }
 
   async disconnect(id: string): Promise<void> {
     const e = this.entry(id);
+
     await e.consumerService.closeAll();
     await e.producerService.disconnect();
     await this.resetAdmin(id);
@@ -372,6 +407,7 @@ function isUnknownTopicError(err: unknown): boolean {
   ) {
     if ((e as { type?: string }).type === "UNKNOWN_TOPIC_OR_PARTITION") return true;
   }
+
   return false;
 }
 
@@ -380,9 +416,11 @@ function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       const err = new Error(`Timed out after ${ms}ms`);
+
       err.name = "TimeoutError";
       reject(err);
     }, ms);
   });
+
   return Promise.race([p, timeout]).finally(() => clearTimeout(timer));
 }

@@ -26,6 +26,7 @@ export class TailJanitor implements OnModuleInit, OnApplicationShutdown {
 
   onApplicationShutdown(): void {
     this.stopped = true;
+
     if (this.timer) clearTimeout(this.timer);
   }
 
@@ -41,15 +42,18 @@ export class TailJanitor implements OnModuleInit, OnApplicationShutdown {
   /** One pass over all clusters; unreachable clusters are skipped quietly. Returns how many groups were removed. */
   async sweepOnce(): Promise<number> {
     let removed = 0;
+
     for (const c of this.manager.listClusters()) {
       try {
         const n = await this.manager.consumers(c.id).sweepOrphanedGroups();
+
         if (n > 0) this.logger.log(`removed ${n} orphaned tail group(s) on ${c.id}`);
         removed += n;
       } catch {
         /* cluster unavailable right now; the next pass retries */
       }
     }
+
     return removed;
   }
 }

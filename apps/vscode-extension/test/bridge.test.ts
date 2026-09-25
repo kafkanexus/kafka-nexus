@@ -13,6 +13,7 @@ class FakeSocket {
   authFn?: (cb: (d: object) => void) => void;
   on(e: string, cb: (...a: any[]) => void) {
     this.handlers.set(e, [...(this.handlers.get(e) ?? []), cb]);
+
     return this;
   }
   fire(e: string, ...a: unknown[]) {
@@ -40,6 +41,7 @@ class FakeSocket {
 }
 
 const TOKEN = "super-secret-token-value";
+
 function setup(opts: { token?: string; fetchImpl?: typeof fetch; runCommand?: () => Promise<void> } = {}) {
   const posted: HostToWebview[] = [];
   const sockets: Array<{ url: string; opts: Record<string, any>; socket: FakeSocket }> = [];
@@ -52,11 +54,14 @@ function setup(opts: { token?: string; fetchImpl?: typeof fetch; runCommand?: ()
     fetchImpl: opts.fetchImpl,
     socketFactory: (url, o) => {
       const socket = new FakeSocket();
+
       socket.authFn = o.auth as never;
       sockets.push({ url, opts: o, socket });
+
       return socket as unknown as Socket;
     },
   });
+
   return { bridge, posted, sockets, setToken: (t: string | undefined) => (token = t) };
 }
 const jsonResponse = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
@@ -65,6 +70,7 @@ describe("WebviewBridge: protocol hygiene", () => {
   it("ignores anything outside the protocol without touching the network", async () => {
     const fetchImpl = vi.fn();
     const { bridge, posted, sockets } = setup({ fetchImpl: fetchImpl as never });
+
     for (const bad of [
       null,
       "x",
@@ -88,6 +94,7 @@ describe("WebviewBridge: HTTP", () => {
   it("calls only the configured daemon origin, adds the token, and returns status + JSON", async () => {
     const fetchImpl = vi.fn(async () => jsonResponse(200, { data: [1] }));
     const { bridge, posted } = setup({ fetchImpl: fetchImpl as never });
+
     await bridge.handleMessage({
       type: "http",
       id: 7,
@@ -96,6 +103,7 @@ describe("WebviewBridge: HTTP", () => {
       body: { configs: { a: "1" } },
     });
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+
     expect(url).toBe("http://daemon.local:4000/api/topics/t/configs?cluster=prod");
     expect(init).toMatchObject({ method: "PATCH", redirect: "manual", body: '{"configs":{"a":"1"}}' });
     expect((init.headers as Record<string, string>).authorization).toBe(`Bearer ${TOKEN}`);
@@ -107,6 +115,7 @@ describe("WebviewBridge: HTTP", () => {
       fetchImpl: (async () =>
         jsonResponse(403, { error: { code: "FORBIDDEN", message: "no", retriable: false } })) as never,
     });
+
     await bridge.handleMessage({
       type: "http",
       id: 1,
@@ -121,6 +130,7 @@ describe("WebviewBridge: HTTP", () => {
   it("omits Authorization when no token is set (open daemon)", async () => {
     const fetchImpl = vi.fn(async () => jsonResponse(200, { data: 1 }));
     const { bridge } = setup({ token: undefined, fetchImpl: fetchImpl as never });
+
     await bridge.handleMessage({ type: "http", id: 1, method: "GET", path: "/api/health" });
     expect(
       ((fetchImpl.mock.calls[0] as unknown as [string, RequestInit])[1].headers as Record<string, string>)
@@ -132,11 +142,14 @@ describe("WebviewBridge: HTTP", () => {
     let mode = "down";
     const fetchImpl = (async () => {
       if (mode === "down") throw new Error("connect ECONNREFUSED 10.0.0.5:4000");
+
       if (mode === "redirect")
         return new Response(null, { status: 302, headers: { location: "http://evil.example" } });
+
       return new Response("<html>bad gateway</html>", { status: 502 });
     }) as unknown as typeof fetch;
     const { bridge, posted } = setup({ fetchImpl });
+
     await bridge.handleMessage({ type: "http", id: 1, method: "GET", path: "/api/topics" });
     expect(posted[0]).toMatchObject({
       status: 503,
@@ -163,11 +176,13 @@ describe("WebviewBridge: HTTP", () => {
 describe("WebviewBridge: WebSocket relay", () => {
   it("connects once, authenticates with the current token, and relays state + allow-listed server events", async () => {
     const { bridge, posted, sockets, setToken } = setup();
+
     await bridge.handleMessage({ type: "ws.connect" });
     await bridge.handleMessage({ type: "ws.connect" });
     expect(sockets).toHaveLength(1);
     expect(sockets[0]!.url).toBe("http://daemon.local:4000/ws");
     const auth = await new Promise<object>((r) => sockets[0]!.socket.authFn!(r));
+
     expect(auth).toEqual({ token: TOKEN });
     setToken("rotated-token");
     expect(await new Promise<object>((r) => sockets[0]!.socket.authFn!(r))).toEqual({
@@ -175,6 +190,7 @@ describe("WebviewBridge: WebSocket relay", () => {
     });
 
     const s = sockets[0]!.socket;
+
     s.serverConnects();
     s.fire("topic.message", { subscriptionId: "a", message: {} });
     s.fire("disconnect", "transport close");
@@ -191,6 +207,7 @@ describe("WebviewBridge: WebSocket relay", () => {
 
   it("relays client events with acks, fails fast when disconnected, and reports ack timeouts", async () => {
     const { bridge, posted, sockets } = setup();
+
     await bridge.handleMessage({
       type: "ws.emit",
       id: 1,
@@ -205,6 +222,7 @@ describe("WebviewBridge: WebSocket relay", () => {
 
     await bridge.handleMessage({ type: "ws.connect" });
     const s = sockets[0]!.socket;
+
     s.serverConnects();
     await bridge.handleMessage({
       type: "ws.emit",
@@ -243,8 +261,10 @@ describe("WebviewBridge: WebSocket relay", () => {
 
   it("stops retrying when the daemon rejects the token, and only reports a generic error otherwise", async () => {
     const { bridge, posted, sockets } = setup();
+
     await bridge.handleMessage({ type: "ws.connect" });
     const s = sockets[0]!.socket;
+
     s.fire("connect_error", new Error("xhr poll error 10.0.0.5"));
     expect(posted.at(-1)).toEqual({
       type: "ws.state",
@@ -259,8 +279,10 @@ describe("WebviewBridge: WebSocket relay", () => {
 
   it("ws.disconnect closes the socket; a later ws.connect reconnects the same one", async () => {
     const { bridge, sockets } = setup();
+
     await bridge.handleMessage({ type: "ws.connect" });
     const s = sockets[0]!.socket;
+
     await bridge.handleMessage({ type: "ws.disconnect" });
     expect(s.disconnect).toHaveBeenCalled();
     await bridge.handleMessage({ type: "ws.connect" });
@@ -273,6 +295,7 @@ describe("WebviewBridge: commands and lifecycle", () => {
   it("setApiToken runs the command, reconnects with the new token and tells the webview", async () => {
     const runCommand = vi.fn(async () => undefined);
     const { bridge, posted, sockets } = setup({ runCommand });
+
     await bridge.handleMessage({ type: "ws.connect" });
     await bridge.handleMessage({ type: "command", command: "setApiToken" });
     expect(runCommand).toHaveBeenCalledWith("setApiToken");
@@ -284,8 +307,10 @@ describe("WebviewBridge: commands and lifecycle", () => {
   it("dispose closes the socket (stopping every tail on the daemon) and silences the bridge", async () => {
     const fetchImpl = vi.fn(async () => jsonResponse(200, {}));
     const { bridge, posted, sockets } = setup({ fetchImpl: fetchImpl as never });
+
     await bridge.handleMessage({ type: "ws.connect" });
     const s = sockets[0]!.socket;
+
     bridge.dispose();
     expect(s.disconnect).toHaveBeenCalled();
     s.fire("topic.message", {});
@@ -301,6 +326,7 @@ describe("WebviewBridge: commands and lifecycle", () => {
     );
     const { bridge, posted } = setup({ fetchImpl: fetchImpl as never });
     const pending = bridge.handleMessage({ type: "http", id: 1, method: "GET", path: "/api/health" });
+
     bridge.dispose();
     release();
     await pending;
@@ -331,6 +357,7 @@ describe("daemon URL and webview HTML", () => {
       scriptUri: "s.js",
       styleUri: "s.css",
     });
+
     expect(html).toContain("script-src 'nonce-abc123'");
     expect(html).toContain("default-src 'none'");
     expect(html).not.toMatch(/unsafe-inline|unsafe-eval|connect-src|https?:\/\//);

@@ -66,14 +66,17 @@ describe("TopicTable", () => {
     expect(screen.getByText("2 offline")).toBeInTheDocument();
     expect(screen.getByText("internal")).toBeInTheDocument();
     const rows = screen.getAllByRole("row").slice(1);
+
     expect(within(rows[0]!).getByText("__offsets")).toBeInTheDocument(); // sorted by name asc
   });
 
   it("supports keyboard activation and arrow navigation", async () => {
     const onSelect = vi.fn();
     const user = userEvent.setup();
+
     render(<TopicTable topics={[topic("a"), topic("b")]} onSelect={onSelect} />);
     const rows = screen.getAllByRole("row").slice(1);
+
     rows[0]!.focus();
     await user.keyboard("{ArrowDown}");
     expect(rows[1]).toHaveFocus();
@@ -88,6 +91,7 @@ describe("TopicTable", () => {
 
   it("sorts when a header is clicked and exposes aria-sort", async () => {
     const user = userEvent.setup();
+
     render(<TopicTable topics={[topic("a", { partitionCount: 1 }), topic("b", { partitionCount: 9 })]} />);
     await user.click(screen.getByRole("button", { name: /Partitions/ }));
     await user.click(screen.getByRole("button", { name: /Partitions/ }));
@@ -123,6 +127,7 @@ describe("PartitionTable", () => {
 describe("state components", () => {
   it("ErrorState shows code + message and retries", async () => {
     const onRetry = vi.fn();
+
     render(
       <ErrorState error={{ code: "BROKER_UNAVAILABLE", message: "cannot reach broker" }} onRetry={onRetry} />,
     );
@@ -150,6 +155,7 @@ describe("state components", () => {
   });
   it("ClusterSelector reports changes", async () => {
     const onChange = vi.fn();
+
     render(
       <ClusterSelector
         clusters={[
@@ -189,9 +195,11 @@ describe("MessageViewer", () => {
       headers: [{ key: "trace", value: { encoding: "utf8", data: "abc", sizeBytes: 3, truncated: false } }],
       schemaId: 7,
     });
+
     render(<MessageViewer messages={[m]} follow={false} onFollowChange={() => {}} />);
     await userEvent.click(screen.getAllByRole("option")[0]!);
     const detail = screen.getByRole("region", { name: "Message detail" });
+
     expect(detail).toHaveTextContent('"n": 1');
     expect(detail).toHaveTextContent("trace=abc");
     expect(detail).toHaveTextContent("schema #7");
@@ -207,6 +215,7 @@ describe("MessageViewer", () => {
       valueFormat: "text",
       value: { encoding: "utf8", data: "abc", sizeBytes: 999_999, truncated: true },
     });
+
     render(<MessageViewer messages={[bin, nul, big]} follow={false} onFollowChange={() => {}} />);
     await userEvent.click(screen.getAllByRole("option")[0]!);
     expect(screen.getByRole("region", { name: "Message detail" })).toHaveTextContent("/+4AAQ==");
@@ -218,6 +227,7 @@ describe("MessageViewer", () => {
 
   it("toggles follow", async () => {
     const onFollow = vi.fn();
+
     render(<MessageViewer messages={[msg(1)]} follow onFollowChange={onFollow} />);
     await userEvent.click(screen.getByRole("button", { name: "Follow" }));
     expect(onFollow).toHaveBeenCalledWith(false);
@@ -236,10 +246,12 @@ describe("decoded values and sparkline", () => {
       schemaId: 6,
       decoded: { format: "avro", schemaId: 6, error: "Payload does not match schema #6" },
     });
+
     render(<MessageViewer messages={[decoded, failed]} follow={false} onFollowChange={() => {}} />);
     expect(screen.getAllByRole("option")[0]).toHaveTextContent('{ "id": 1 }'); // list preview uses the decoded value
     await userEvent.click(screen.getAllByRole("option")[0]!);
     const detail = screen.getByRole("region", { name: "Message detail" });
+
     expect(detail).toHaveTextContent("decoded · avro");
     expect(detail).toHaveTextContent('"id": 1');
     await userEvent.click(within(detail).getByRole("button", { name: "raw" }));
@@ -250,6 +262,7 @@ describe("decoded values and sparkline", () => {
 
   it("Sparkline summarizes the series accessibly and handles too little data", () => {
     const { rerender } = render(<Sparkline label="Total lag" points={[{ t: 0, value: 5 }]} />);
+
     expect(screen.getByText(/collecting data/)).toBeInTheDocument();
     rerender(
       <Sparkline

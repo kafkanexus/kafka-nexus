@@ -27,14 +27,18 @@ export class AuditService {
       ...input,
       details: redactSecrets(input.details ?? {}),
     };
+
     this.ring.push(entry);
+
     if (this.ring.length > this.config.auditMemoryEntries)
       this.ring.splice(0, this.ring.length - this.config.auditMemoryEntries);
     this.logger.log(
       `${entry.outcome} ${entry.action} actor=${entry.actor} role=${entry.role} cluster=${entry.cluster ?? "-"} target=${entry.target ?? "-"}`,
     );
+
     if (this.config.auditLogFile) {
       const line = `${JSON.stringify(entry)}\n`;
+
       this.fileQueue = this.fileQueue
         .then(() => appendFile(this.config.auditLogFile!, line, { mode: 0o600 }))
         .catch((err: unknown) => {
@@ -46,6 +50,7 @@ export class AuditService {
           }
         });
     }
+
     return entry;
   }
 

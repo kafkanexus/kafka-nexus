@@ -27,6 +27,7 @@ const TABS = [
   { id: "produce", label: "Produce" },
   { id: "settings", label: "Settings", adminOnly: true },
 ] as const;
+
 type TabId = (typeof TABS)[number]["id"];
 
 function MessagesTab({ topic, partitions }: { topic: string; partitions: number[] }) {

@@ -12,7 +12,9 @@ export function parseReplicas(text: string): number[] | undefined {
     .split(",")
     .map((s) => s.trim())
     .filter(Boolean);
+
   if (parts.length === 0 || parts.some((p) => !/^\d+$/.test(p))) return undefined;
+
   return parts.map(Number);
 }
 
@@ -51,6 +53,7 @@ export function TopicSettings({ topic }: { topic: TopicMetadata }) {
   const onReassign = (e: FormEvent) => {
     e.preventDefault();
     const parsed = parseReplicas(replicas);
+
     if (!parsed) return setReplicaError("Enter broker ids separated by commas, e.g. 1,2,3");
     setReplicaError(undefined);
     reassign.mutate({ partition: Number(partition), replicas: parsed });

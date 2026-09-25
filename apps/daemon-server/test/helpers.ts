@@ -25,9 +25,11 @@ export async function startDaemon(
   configure?: (cluster: FakeKafkaCluster) => void,
 ): Promise<TestHarness> {
   const cluster = new FakeKafkaCluster();
+
   configure?.(cluster);
   const config = loadConfig({ NEXUS_PORT: "0", NEXUS_HOST: "127.0.0.1", ...env });
   const app = await createApp({ config, kafkaFactory: () => cluster.kafka(), quiet: true });
+
   await app.listen(0, "127.0.0.1");
   const base = (await app.getUrl()).replace("[::1]", "127.0.0.1");
   const sockets: Socket[] = [];
@@ -37,8 +39,10 @@ export async function startDaemon(
       headers: { "content-type": "application/json", ...headers },
       body: body === undefined ? undefined : JSON.stringify(body),
     });
+
     return { status: res.status, body: await res.json().catch(() => null) };
   };
+
   return {
     app,
     cluster,
@@ -48,11 +52,13 @@ export async function startDaemon(
     patch: (p, b, h) => call("PATCH", p, b, h),
     async connect(auth) {
       const socket = io(`${base}${WS_NAMESPACE}`, { transports: ["websocket"], auth, reconnection: false });
+
       sockets.push(socket);
       await new Promise<void>((resolve, reject) => {
         socket.once("connect", () => resolve());
         socket.once("connect_error", (e) => reject(e));
       });
+
       return socket;
     },
     async close() {
@@ -67,6 +73,7 @@ export const emitAck = <T = any>(socket: Socket, event: string, payload: unknown
 
 export const waitFor = async (cond: () => boolean, ms = 3000) => {
   const start = Date.now();
+
   while (!cond()) {
     if (Date.now() - start > ms) throw new Error("waitFor timed out");
     await new Promise((r) => setTimeout(r, 10));
@@ -75,6 +82,8 @@ export const waitFor = async (cond: () => boolean, ms = 3000) => {
 
 export function collect<T = any>(socket: Socket, event: string): T[] {
   const out: T[] = [];
+
   socket.on(event, (e: T) => out.push(e));
+
   return out;
 }

@@ -16,6 +16,7 @@ const clusterQuery = () => new ZodPipe(ClusterQuerySchema);
 const listQuery = () => new ZodPipe(ClusterQuerySchema.extend(AclFilterSchema.shape));
 const describe = (r: { body: unknown }) => {
   const b = (r.body ?? {}) as Record<string, unknown>;
+
   return {
     target: `${b.resourceType}:${b.resourceName}`,
     details: {
@@ -36,6 +37,7 @@ export class AclController {
   @Get()
   list(@Query(listQuery()) q: ClusterQuery & AclFilter): Promise<AclEntry[]> {
     const { cluster, ...filter } = q;
+
     return this.clusters.admin(cluster).listAcls(filter);
   }
 

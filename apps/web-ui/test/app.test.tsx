@@ -4,6 +4,7 @@ import { beforeEach, describe, expect, it, vi } from "vitest";
 import { ApiError } from "../src/lib/api";
 import { sampleMessage } from "./fake-socket";
 import { harness, topic } from "./harness";
+
 beforeEach(() => vi.useRealTimers());
 
 describe("application shell", () => {
@@ -18,6 +19,7 @@ describe("application shell", () => {
 
   it("warns that data may be stale when the realtime connection drops", async () => {
     const { socket } = harness();
+
     await screen.findByRole("heading", { name: "Local" });
     act(() => socket.serverDrops());
     expect(await screen.findByText(/Realtime updates are paused/)).toBeInTheDocument();
@@ -28,6 +30,7 @@ describe("application shell", () => {
 
   it("does not present cached cluster state as current while the daemon is unreachable", async () => {
     const { socket } = harness();
+
     await screen.findByRole("heading", { name: "Local" });
     expect((await screen.findAllByText("Connected")).length).toBeGreaterThan(0);
     act(() => socket.serverDrops());
@@ -63,6 +66,7 @@ describe("topics page", () => {
     expect(await screen.findByText("__consumer_offsets")).toBeInTheDocument();
     await userEvent.type(screen.getByLabelText("Filter topics by name"), "pay");
     const table = screen.getByRole("table", { name: "Topics" });
+
     expect(within(table).queryByText("orders")).not.toBeInTheDocument();
     expect(within(table).getByText("payments")).toBeInTheDocument();
   });
@@ -74,6 +78,7 @@ describe("topics page", () => {
         new ApiError({ code: "BROKER_UNAVAILABLE", message: "broker down", retriable: true }, 503),
       )
       .mockResolvedValue([topic("orders")]);
+
     harness({ topics }, "/topics");
     expect(await screen.findByRole("alert")).toHaveTextContent("broker down");
     expect(screen.getByText("BROKER_UNAVAILABLE")).toBeInTheDocument();
@@ -125,8 +130,10 @@ describe("topic detail", () => {
         dryRun: false,
         changes: [{ key: "retention.ms", from: "86400000", to: "1000" }],
       });
+
     harness({ updateTopicConfigs }, "/topics/orders?tab=config");
     const user = userEvent.setup();
+
     await screen.findByRole("table", { name: "Topic configuration" });
     expect(screen.getByText("topic override")).toBeInTheDocument();
     // overrides are listed before defaults so they are visible without scrolling
@@ -134,6 +141,7 @@ describe("topic detail", () => {
     await user.type(screen.getByLabelText("New value"), "1000");
     await user.click(screen.getByRole("button", { name: "Apply" }));
     const dialog = await screen.findByRole("alertdialog");
+
     expect(dialog).toHaveTextContent("can delete data");
     expect(updateTopicConfigs).toHaveBeenLastCalledWith(
       "orders",
@@ -158,8 +166,10 @@ describe("topic detail", () => {
       dryRun: true,
       changes: [{ key: "retention.ms", from: "86400000", to: "172800000" }],
     }));
+
     harness({ updateTopicConfigs }, "/topics/orders?tab=config");
     const user = userEvent.setup();
+
     await screen.findByRole("table", { name: "Topic configuration" });
     await user.type(screen.getByLabelText("New value"), "172800000");
     await user.click(screen.getByRole("button", { name: "Validate" }));
@@ -169,10 +179,12 @@ describe("topic detail", () => {
   it("tails messages into a bounded viewer and releases the stream on stop", async () => {
     const { socket } = harness({}, "/topics/orders?tab=messages");
     const user = userEvent.setup();
+
     expect(await screen.findByText("Not tailing")).toBeInTheDocument();
     await user.click(screen.getByRole("button", { name: "Start tailing" }));
     await waitFor(() => expect(socket.emitted.some((e) => e.event === "topic.subscribe")).toBe(true));
     const sub = socket.emitted.find((e) => e.event === "topic.subscribe")!;
+
     expect(sub.payload).toMatchObject({
       cluster: "default",
       topic: "orders",
@@ -193,6 +205,7 @@ describe("topic detail", () => {
 
   it("shows stream errors from the daemon", async () => {
     const { socket } = harness({}, "/topics/orders?tab=messages");
+
     await screen.findByText("Not tailing");
     await userEvent.click(screen.getByRole("button", { name: "Start tailing" }));
     await waitFor(() => expect(socket.emitted.some((e) => e.event === "topic.subscribe")).toBe(true));
@@ -210,6 +223,7 @@ describe("consumer groups", () => {
   it("lists groups and shows lag for the selected group (live snapshot overrides REST)", async () => {
     const { socket } = harness({}, "/consumer-groups");
     const user = userEvent.setup();
+
     await user.click(await screen.findByRole("row", { name: /billing/ }));
     expect(await screen.findByRole("table", { name: "Partition lag" })).toBeInTheDocument();
     expect(screen.getAllByText("42").length).toBeGreaterThan(0);

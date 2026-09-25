@@ -4,6 +4,7 @@ import { ConfigError, loadConfig } from "../src/config/config";
 describe("loadConfig", () => {
   it("defaults to a single local plaintext cluster on loopback", () => {
     const c = loadConfig({});
+
     expect(c.host).toBe("127.0.0.1");
     expect(c.port).toBe(4000);
     expect(c.clusters).toHaveLength(1);
@@ -23,6 +24,7 @@ describe("loadConfig", () => {
       KAFKA_SASL_PASSWORD: "pw",
       SCHEMA_REGISTRY_URL: "https://reg:8081",
     });
+
     expect(c.clusters[0]).toMatchObject({
       bootstrapServers: ["b1:9093", "b2:9093"],
       sasl: { mechanism: "scram-sha-512" },
@@ -35,11 +37,13 @@ describe("loadConfig", () => {
       { id: "a", bootstrapServers: ["a:9092"] },
       { id: "b", bootstrapServers: ["b:9092"] },
     ]);
+
     expect(loadConfig({ NEXUS_CLUSTERS: two }).clusters.map((c) => c.id)).toEqual(["a", "b"]);
     const dup = JSON.stringify([
       { id: "a", bootstrapServers: ["a:1"] },
       { id: "a", bootstrapServers: ["b:1"] },
     ]);
+
     expect(() => loadConfig({ NEXUS_CLUSTERS: dup })).toThrow(ConfigError);
   });
 
@@ -52,9 +56,11 @@ describe("loadConfig", () => {
         sasl: { mechanism: "plain", username: "u", password: "" },
       },
     ]);
+
     expect(() => loadConfig({ NEXUS_CLUSTERS: bad })).toThrow(ConfigError);
     expect(() => loadConfig({ NEXUS_CLUSTERS: "{not json" })).toThrow(/invalid JSON/);
     expect(() => loadConfig({ NEXUS_API_TOKEN: "short" })).toThrow(/at least 16/);
+
     try {
       loadConfig({
         KAFKA_SECURITY_PROTOCOL: "SASL_SSL",
@@ -71,10 +77,12 @@ describe("loadConfig", () => {
 
 describe("loadConfig: users, read-only, audit, metrics, sasl variants", () => {
   const hash = "sha256:" + "a".repeat(64);
+
   it("parses users and rejects malformed/duplicate entries", () => {
     const c = loadConfig({
       NEXUS_USERS: JSON.stringify([{ name: "alice", role: "viewer", tokenHash: hash }]),
     });
+
     expect(c.users).toEqual([{ name: "alice", role: "viewer", tokenHash: hash }]);
     expect(() =>
       loadConfig({ NEXUS_USERS: JSON.stringify([{ name: "a", role: "root", tokenHash: hash }]) }),
@@ -127,6 +135,7 @@ describe("loadConfig: users, read-only, audit, metrics, sasl variants", () => {
       KAFKA_OAUTH_CLIENT_SECRET: "s",
       KAFKA_OAUTH_SCOPE: "kafka",
     });
+
     expect(o.clusters[0]!.sasl).toMatchObject({
       mechanism: "oauthbearer",
       tokenEndpoint: "https://idp/token",
@@ -139,6 +148,7 @@ describe("loadConfig: users, read-only, audit, metrics, sasl variants", () => {
       KAFKA_AWS_ACCESS_KEY_ID: "k",
       KAFKA_AWS_SECRET_ACCESS_KEY: "s",
     });
+
     expect(a.clusters[0]!.sasl).toMatchObject({ mechanism: "aws", accessKeyId: "k" });
     expect(() =>
       loadConfig({ KAFKA_SECURITY_PROTOCOL: "SASL_SSL", KAFKA_SASL_MECHANISM: "oauthbearer" }),
@@ -160,6 +170,7 @@ describe("loadConfig: refuses an open API on a network-reachable address", () =>
       }).host,
     ).toBe("0.0.0.0");
     expect(loadConfig({ NEXUS_HOST: "0.0.0.0", NEXUS_ALLOW_UNAUTHENTICATED: "true" }).host).toBe("0.0.0.0");
+
     for (const host of ["127.0.0.1", "localhost", "::1"])
       expect(loadConfig({ NEXUS_HOST: host }).host).toBe(host);
   });

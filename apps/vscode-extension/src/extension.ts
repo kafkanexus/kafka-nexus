@@ -14,7 +14,9 @@ async function promptForToken(context: vscode.ExtensionContext): Promise<void> {
     password: true,
     ignoreFocusOut: true,
   });
+
   if (token === undefined) return;
+
   if (token) await context.secrets.store(TOKEN_KEY, token);
   else await context.secrets.delete(TOKEN_KEY);
   void vscode.window.showInformationMessage(
@@ -37,20 +39,24 @@ export function deactivate(): void {
 async function openDashboard(context: vscode.ExtensionContext): Promise<void> {
   if (panel) {
     panel.reveal();
+
     return;
   }
 
   let baseUrl: string;
+
   try {
     baseUrl = parseDaemonUrl(
       vscode.workspace.getConfiguration("kafkaNexus").get<string>("daemonUrl", "http://127.0.0.1:4000"),
     );
   } catch (err) {
     void vscode.window.showErrorMessage((err as Error).message);
+
     return;
   }
 
   const webviewRoot = vscode.Uri.joinPath(context.extensionUri, "dist", "webview");
+
   panel = vscode.window.createWebviewPanel("kafkaNexus.dashboard", "Kafka Nexus", vscode.ViewColumn.Active, {
     enableScripts: true,
     retainContextWhenHidden: true,
@@ -59,6 +65,7 @@ async function openDashboard(context: vscode.ExtensionContext): Promise<void> {
   });
   const webview = panel.webview;
   const nonce = randomBytes(16).toString("base64");
+
   webview.html = renderWebviewHtml({
     nonce,
     cspSource: webview.cspSource,
@@ -81,6 +88,7 @@ async function openDashboard(context: vscode.ExtensionContext): Promise<void> {
     },
   });
   const messageListener = webview.onDidReceiveMessage((m: unknown) => void bridge.handleMessage(m));
+
   panel.onDidDispose(() => {
     messageListener.dispose();
     secretsListener.dispose();

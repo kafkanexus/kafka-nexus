@@ -75,27 +75,34 @@ export class MessageStream implements AsyncIterableIterator<KafkaMessagePayload>
   /** @internal called by the consumer for each record. Returns false once no more records are wanted. */
   push(msg: KafkaMessagePayload): boolean {
     if (this.finished) return false;
+
     if (this.limit !== undefined && this.enqueued >= this.limit) return false;
     this.enqueued++;
+
     if (this.waiter) {
       const w = this.waiter;
+
       this.waiter = undefined;
       this.deliver();
       w.resolve({ value: msg, done: false });
     } else {
       this.queue.push(msg);
+
       // Hard cap: a batch already in flight can overshoot a pause; keep memory bounded anyway.
       while (this.queue.length > this.maxBuffered * 4) {
         this.queue.shift();
         this.dropped++;
       }
+
       if (!this.paused && this.queue.length >= this.maxBuffered) {
         this.paused = true;
         this.hooks.pause();
       }
     }
+
     if (this.limit !== undefined && this.enqueued >= this.limit && this.queue.length === 0)
       void this.close("limit_reached");
+
     return true;
   }
 
@@ -103,8 +110,10 @@ export class MessageStream implements AsyncIterableIterator<KafkaMessagePayload>
   fail(err: NexusError): void {
     if (this.finished) return;
     this.error = err;
+
     if (this.waiter && this.queue.length === 0) {
       const w = this.waiter;
+
       this.waiter = undefined;
       w.reject(err);
     }
@@ -113,6 +122,7 @@ export class MessageStream implements AsyncIterableIterator<KafkaMessagePayload>
 
   private deliver(): void {
     this.delivered++;
+
     if (this.paused && this.queue.length <= this.maxBuffered / 2) {
       this.paused = false;
       this.hooks.resume();
@@ -121,17 +131,25 @@ export class MessageStream implements AsyncIterableIterator<KafkaMessagePayload>
 
   next(): Promise<IteratorResult<KafkaMessagePayload>> {
     const item = this.queue.shift();
+
     if (item) {
       this.deliver();
+
       if (this.limit !== undefined && this.delivered >= this.limit) void this.close("limit_reached");
+
       return Promise.resolve({ value: item, done: false });
     }
+
     if (this.error) {
       const e = this.error;
+
       this.error = undefined;
+
       return Promise.reject(e);
     }
+
     if (this.finished) return Promise.resolve({ value: undefined, done: true });
+
     return new Promise((resolve, reject) => {
       this.waiter = { resolve, reject };
     });
@@ -140,6 +158,7 @@ export class MessageStream implements AsyncIterableIterator<KafkaMessagePayload>
   /** Called by `for await` when the loop exits early. */
   async return(): Promise<IteratorResult<KafkaMessagePayload>> {
     await this.close("closed");
+
     return { value: undefined, done: true };
   }
 
@@ -152,11 +171,15 @@ export class MessageStream implements AsyncIterableIterator<KafkaMessagePayload>
     if (this.closing) return this.closing;
     this.finished = true;
     this.endReason = reason;
+
     if (this.waiter) {
       const w = this.waiter;
+
       this.waiter = undefined;
+
       if (this.error) {
         const e = this.error;
+
         this.error = undefined;
         w.reject(e);
       } else w.resolve({ value: undefined, done: true });
@@ -164,6 +187,7 @@ export class MessageStream implements AsyncIterableIterator<KafkaMessagePayload>
     this.closing = (async () => {
       for (const cb of this.closeCallbacks) await cb().catch(() => undefined);
     })();
+
     return this.closing;
   }
 }
@@ -193,16 +217,20 @@ export class ConsumerService {
    */
   tailMessages(topic: string, partition?: number, limit?: number, options: TailOptions = {}): MessageStream {
     const topicName = TopicNameSchema.safeParse(topic);
+
     if (!topicName.success) throw new NexusError("INVALID_TOPIC", "Invalid topic name");
+
     if (partition !== undefined && !PartitionIdSchema.safeParse(partition).success) {
       throw new NexusError("VALIDATION_ERROR", "Invalid partition");
     }
+
     if (limit !== undefined && (!Number.isInteger(limit) || limit < 1)) {
       throw new NexusError("VALIDATION_ERROR", "limit must be a positive integer");
     }
 
     const clusterId = this.clusterId;
     const groupId = `${TAIL_GROUP_PREFIX}${randomUUID()}`;
+
     this.ownedGroups.add(groupId);
     const maxPayload = options.maxPayloadBytes ?? DEFAULT_MAX_PAYLOAD_BYTES;
     const start = options.start ?? { type: "latest" };
@@ -226,9 +254,11 @@ export class ConsumerService {
         }
       },
     });
+
     this.active.add(stream);
 
     let timer: NodeJS.Timeout | undefined;
+
     stream.onClose(async () => {
       if (timer) clearTimeout(timer);
       this.active.delete(stream);
@@ -256,8 +286,10 @@ export class ConsumerService {
       );
 
     options.signal?.addEventListener("abort", () => void stream.close("closed"), { once: true });
+
     if (options.signal?.aborted) void stream.close("closed");
     const maxDuration = options.maxDurationMs ?? 60 * 60 * 1000;
+
     if (maxDuration > 0) timer = setTimeout(() => void stream.close("closed"), maxDuration).unref();
 
     void this.start({
@@ -270,6 +302,7 @@ export class ConsumerService {
       groupId,
       assigned,
     }).catch(fail);
+
     return stream;
   }
 
@@ -296,30 +329,39 @@ export class ConsumerService {
           secrets: this.manager.secretsFor(clusterId),
         });
       });
+
     if (offsets.length === 0)
       throw new NexusError("TOPIC_NOT_FOUND", `Topic "${topic}" does not exist`, { details: { topic } });
+
     if (partition !== undefined && !offsets.some((o) => o.partition === partition)) {
       throw new NexusError("VALIDATION_ERROR", `Topic "${topic}" has no partition ${partition}`, {
         details: { topic, partition },
       });
     }
     const startOffset = new Map<number, string>();
+
     for (const o of offsets) {
       if (start.type === "last") {
         const target = BigInt(o.high) - BigInt(start.count);
+
         startOffset.set(o.partition, (target > BigInt(o.low) ? target : BigInt(o.low)).toString());
       } else if (start.type === "earliest") startOffset.set(o.partition, o.low);
     }
 
     consumer.on(consumer.events.GROUP_JOIN, ({ payload }) => {
       const assignment = payload.memberAssignment[topic] ?? [];
+
       ctx.assigned.splice(0, ctx.assigned.length, { topic, partitions: assignment });
+
       if (partition !== undefined) {
         const others = assignment.filter((p) => p !== partition);
+
         if (others.length) consumer.pause([{ topic, partitions: others }]);
       }
+
       for (const p of assignment) {
         const off = startOffset.get(p);
+
         if (off !== undefined && (partition === undefined || p === partition))
           consumer.seek({ topic, partition: p, offset: off });
       }
@@ -345,6 +387,7 @@ export class ConsumerService {
     });
 
     await consumer.connect();
+
     if (stream.isClosed) return;
     await consumer.subscribe({ topics: [topic], fromBeginning: start.type === "earliest" });
     await consumer.run({
@@ -352,6 +395,7 @@ export class ConsumerService {
       eachMessage: async ({ partition: p, message }) => {
         if (partition !== undefined && p !== partition) return;
         const payload = toMessagePayload(clusterId, topic, p, message, maxPayload);
+
         if (payload.schemaId !== undefined && message.value) {
           // Awaiting here is fine: schemas are compiled once, and failures degrade to `decoded.error`.
           payload.decoded = await this.manager.schemaDecoder(clusterId)?.decode(message.value);
@@ -372,6 +416,7 @@ export class ConsumerService {
       this.deletions.delete(p);
       this.ownedGroups.delete(groupId);
     });
+
     this.deletions.add(p);
   }
 
@@ -386,14 +431,17 @@ export class ConsumerService {
     const candidates = groups
       .map((g) => g.groupId)
       .filter((id) => id.startsWith(TAIL_GROUP_PREFIX) && !this.ownedGroups.has(id));
+
     if (candidates.length === 0) return 0;
     const { groups: described } = await admin.describeGroups(candidates);
     // Only members-free groups: another daemon may be tailing right now, and its groups have members.
     const orphans = described
       .filter((g) => g.members.length === 0 && (g.state === "Empty" || g.state === "Dead"))
       .map((g) => g.groupId);
+
     if (orphans.length === 0) return 0;
     const res = await admin.deleteGroups(orphans);
+
     return res.filter((r) => r.errorCode === 0).length;
   }
 
@@ -405,13 +453,17 @@ export class ConsumerService {
   private async deleteGroupWithRetry(groupId: string): Promise<void> {
     const RETRIABLE = new Set([14, 15, 16, 68]); // LOAD_IN_PROGRESS, COORDINATOR_NOT_AVAILABLE, NOT_COORDINATOR, GROUP_NOT_EMPTY
     const GONE = new Set([0, 69]); // NONE, GROUP_ID_NOT_FOUND
+
     for (let attempt = 0; attempt < 20; attempt++) {
       try {
         const res = await this.manager.getAdminClient(this.clusterId).then((a) => a.deleteGroups([groupId]));
         const code = res[0]?.errorCode ?? 0;
+
         if (GONE.has(code)) return;
+
         if (!RETRIABLE.has(code)) {
           this.logger.debug("could not delete ephemeral group", { cluster: this.clusterId, errorCode: code });
+
           return;
         }
       } catch {

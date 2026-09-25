@@ -7,6 +7,7 @@ describe("KafkaClientManager", () => {
   it("registers clusters and exposes only public config", () => {
     const { manager } = setup({ secret: "s3cr3t-pass" });
     const list = manager.listClusters();
+
     expect(list).toHaveLength(1);
     expect(JSON.stringify(list)).not.toContain("s3cr3t-pass");
     expect(manager.defaultClusterId).toBe("c1");
@@ -14,9 +15,11 @@ describe("KafkaClientManager", () => {
 
   it("rejects invalid and duplicate clusters without echoing values", () => {
     const { manager } = setup();
+
     expect(() => manager.registerCluster({ id: "c1", bootstrapServers: ["a:1"] })).toThrow(
       /already registered/,
     );
+
     try {
       manager.registerCluster({ id: "bad", bootstrapServers: ["a:1"], securityProtocol: "SASL_SSL" });
       expect.unreachable();
@@ -28,11 +31,13 @@ describe("KafkaClientManager", () => {
 
   it("throws CLUSTER_NOT_FOUND for unknown ids", () => {
     const { manager } = setup();
+
     expect(() => manager.admin("nope")).toThrowError(expect.objectContaining({ code: "CLUSTER_NOT_FOUND" }));
   });
 
   it("reuses one admin connection across calls and concurrent callers", async () => {
     const { cluster, admin } = setup();
+
     cluster.addTopic("a");
     await Promise.all([admin.listTopics(), admin.listTopics(), admin.listTopics()]);
     await admin.listTopics();
@@ -42,6 +47,7 @@ describe("KafkaClientManager", () => {
   it("reports connected health with broker info", async () => {
     const { manager } = setup();
     const s = await manager.checkHealth("c1");
+
     expect(s.state).toBe("connected");
     expect(s.brokers).toHaveLength(1);
     expect(s.kafkaClusterId).toBe("fake-cluster-id");
@@ -50,8 +56,10 @@ describe("KafkaClientManager", () => {
 
   it("reports unavailable health (never throws) and recovers on reconnect", async () => {
     const { manager, cluster } = setup();
+
     cluster.down = true;
     const down = await manager.checkHealth("c1");
+
     expect(down.state).toBe("unavailable");
     expect(down.error?.code).toBe("BROKER_UNAVAILABLE");
     cluster.down = false;
@@ -61,12 +69,14 @@ describe("KafkaClientManager", () => {
   it("degrades when the schema registry is down but brokers are up", async () => {
     const cluster = new (await import("../src/testing/index.js")).FakeKafkaCluster();
     const manager = new KafkaClientManager({ kafkaFactory: () => cluster.kafka() });
+
     manager.registerCluster({
       id: "r",
       bootstrapServers: ["b:1"],
       schemaRegistry: { url: "http://127.0.0.1:1" },
     });
     const s = await manager.checkHealth("r");
+
     expect(s.state).toBe("degraded");
     expect(s.schemaRegistry).toBe("unavailable");
     await expect(
@@ -79,8 +89,10 @@ describe("KafkaClientManager", () => {
 
   it("disconnectAll closes active streams", async () => {
     const { manager, cluster, consumers } = setup();
+
     cluster.addTopic("t");
     const stream = consumers.tailMessages("t");
+
     await new Promise((r) => setTimeout(r, 20));
     expect(consumers.activeStreams).toBe(1);
     await manager.disconnectAll();
@@ -103,6 +115,7 @@ describe("KafkaClientManager", () => {
       warn: (...a) => logs.push(a),
       error: (...a) => logs.push(a),
     });
+
     expect(k.ssl).toMatchObject({ rejectUnauthorized: false, ca: ["PEM"] });
     expect(k.sasl).toMatchObject({ mechanism: "scram-sha-256" });
     const write = (k.logCreator as any)(1)({
@@ -111,6 +124,7 @@ describe("KafkaClientManager", () => {
       label: "ERROR",
       log: { message: "boom", extra: "password=p" },
     });
+
     expect(write).toBeUndefined();
     expect(JSON.stringify(logs)).not.toContain("password=p");
   });

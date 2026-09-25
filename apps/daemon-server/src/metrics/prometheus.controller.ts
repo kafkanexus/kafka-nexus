@@ -99,23 +99,29 @@ export class PrometheusController {
       type: "gauge",
       samples: [],
     };
+
     for (const c of this.clusters.list()) {
       const labels = { cluster: c.id };
       const status = await this.metrics.getClusterStatus(c.id);
+
       clusterUp.samples.push({ labels, value: status.state === "unavailable" ? 0 : 1 });
+
       if (status.schemaRegistry !== "not_configured")
         registryUp.samples.push({ labels, value: status.schemaRegistry === "ok" ? 1 : 0 });
       brokers.samples.push({ labels, value: status.brokers.length });
       streams.samples.push({ labels, value: this.manager.consumers(c.id).activeStreams });
       const snap = this.collector.snapshot(c.id);
+
       if (!snap) continue;
       topics.samples.push({ labels, value: snap.topics });
       partitions.samples.push({ labels, value: snap.partitions });
       urp.samples.push({ labels, value: snap.underReplicated });
       offline.samples.push({ labels, value: snap.offline });
       sampleAge.samples.push({ labels, value: Math.round(snap.at / 1000) });
+
       for (const [group, v] of Object.entries(snap.groupLag))
         lag.samples.push({ labels: { cluster: c.id, group }, value: v });
+
       for (const [topic, v] of Object.entries(snap.topicRates))
         rate.samples.push({ labels: { cluster: c.id, topic }, value: v });
     }

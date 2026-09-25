@@ -10,11 +10,13 @@ export const MessageDataSchema = z.object({
   /** True when `data` was cut at the server's per-message payload limit. */
   truncated: z.boolean().default(false),
 });
+
 export type MessageData = z.infer<typeof MessageDataSchema>;
 
 export const MessageHeaderSchema = z.object({ key: z.string(), value: MessageDataSchema.nullable() });
 
 export const MessageFormatSchema = z.enum(["json", "text", "binary", "empty"]);
+
 export type MessageFormat = z.infer<typeof MessageFormatSchema>;
 
 /** Result of decoding a Schema Registry-framed value (Avro / Protobuf / JSON Schema). */
@@ -26,6 +28,7 @@ export const DecodedValueSchema = z.object({
   /** Why decoding failed (schema unavailable, unsupported references, corrupt payload, ...). */
   error: z.string().optional(),
 });
+
 export type DecodedValue = z.infer<typeof DecodedValueSchema>;
 
 export const KafkaMessagePayloadSchema = z.object({
@@ -46,4 +49,5 @@ export const KafkaMessagePayloadSchema = z.object({
   /** Present when the value uses the Confluent wire format and a Schema Registry is configured. */
   decoded: DecodedValueSchema.optional(),
 });
+
 export type KafkaMessagePayload = z.infer<typeof KafkaMessagePayloadSchema>;

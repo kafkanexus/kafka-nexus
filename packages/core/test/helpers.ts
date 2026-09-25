@@ -8,6 +8,7 @@ export function setup(opts: { secret?: string } = {}) {
     healthTimeoutMs: 500,
     settleDelayMs: 1,
   });
+
   manager.registerCluster(
     opts.secret
       ? {
@@ -18,5 +19,6 @@ export function setup(opts: { secret?: string } = {}) {
         }
       : { id: "c1", bootstrapServers: ["broker-1:9092"] },
   );
+
   return { cluster, manager, admin: manager.admin("c1"), consumers: manager.consumers("c1") };
 }

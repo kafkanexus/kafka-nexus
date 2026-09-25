@@ -8,6 +8,7 @@ import { WS_CLIENT_EVENTS, WS_SERVER_EVENTS } from "./ws.js";
  */
 
 export const WEBVIEW_HTTP_METHODS = ["GET", "POST", "PATCH", "DELETE"] as const;
+
 export const WEBVIEW_COMMANDS = ["setApiToken"] as const;
 
 export const MAX_WEBVIEW_HTTP_PATH = 2048;
@@ -15,9 +16,13 @@ export const MAX_WEBVIEW_HTTP_PATH = 2048;
 /** `true` for a plain `/api/...` path: no traversal, no encoded separators, no scheme/host tricks. */
 export function isAllowedApiPath(path: string): boolean {
   if (path.length > MAX_WEBVIEW_HTTP_PATH || !path.startsWith("/api/")) return false;
+
   if (!/^\/api\/[A-Za-z0-9_\-./%:,=&?+]*$/.test(path)) return false;
+
   if (path.includes("..") || path.includes("//") || path.includes("\\")) return false;
+
   if (/%(2e|2f|5c|00)/i.test(path)) return false;
+
   return (path.match(/\?/g) ?? []).length <= 1;
 }
 
@@ -40,6 +45,7 @@ export const WebviewToHostSchema = z.discriminatedUnion("type", [
   }),
   z.object({ type: z.literal("command"), command: z.enum(WEBVIEW_COMMANDS) }),
 ]);
+
 export type WebviewToHost = z.infer<typeof WebviewToHostSchema>;
 
 export const WsStateSchema = z.enum(["connect", "disconnect", "connect_error"]);

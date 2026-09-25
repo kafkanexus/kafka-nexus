@@ -16,14 +16,17 @@ export class FakeSocket implements SocketLike {
 
   on(event: string, cb: Handler) {
     this.handlers.set(event, [...(this.handlers.get(event) ?? []), cb]);
+
     return this;
   }
   emit(event: string, payload?: unknown, ack?: Handler) {
     this.emitted.push({ event, payload });
+
     if (ack && this.autoAck) {
       if (event.endsWith(".subscribe")) ack({ ok: true, subscriptionId: `srv-${++this.counter}` });
       else ack({ ok: true });
     }
+
     return this;
   }
   connect() {
@@ -32,6 +35,7 @@ export class FakeSocket implements SocketLike {
   disconnect() {
     this.connected = false;
     this.trigger("disconnect", "io client disconnect");
+
     return this;
   }
   // ---- test controls ----

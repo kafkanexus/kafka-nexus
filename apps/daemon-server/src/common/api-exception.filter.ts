@@ -23,11 +23,14 @@ export class ApiExceptionFilter implements ExceptionFilter {
     if (exception instanceof HttpException) {
       status = exception.getStatus();
       const code = HTTP_TO_CODE[status] ?? "INTERNAL_ERROR";
+
       body = { error: { code, message: exception.message, retriable: false } };
     } else if (isNexusError(exception) || isKafkaJsError(exception)) {
       const ne = toNexusError(exception);
+
       status = ERROR_HTTP_STATUS[ne.code];
       body = { error: ne.toBody() };
+
       if (status >= 500) this.logger.warn(`${ne.code}: ${ne.message}`);
     } else {
       status = 500;

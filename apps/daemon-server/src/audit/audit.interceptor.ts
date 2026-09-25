@@ -25,11 +25,13 @@ export class AuditInterceptor implements NestInterceptor {
 
   intercept(ctx: ExecutionContext, next: CallHandler): Observable<unknown> {
     const meta = this.reflector.get<AuditDescriptor | undefined>(AUDIT_META, ctx.getHandler());
+
     if (!meta) return next.handle();
     const req = ctx.switchToHttp().getRequest<Request & { principal?: Principal }>();
     const principal = req.principal ?? { name: "unknown", role: "viewer" as const };
     const record = (outcome: "ok" | "error", extra: Record<string, unknown> = {}) => {
       let cluster: string | null = null;
+
       try {
         cluster = this.clusters.resolve(
           typeof req.query.cluster === "string" ? req.query.cluster : undefined,
@@ -42,6 +44,7 @@ export class AuditInterceptor implements NestInterceptor {
         query: req.query,
         body: req.body,
       });
+
       this.audit.record({
         actor: principal.name,
         role: principal.role,
@@ -52,10 +55,12 @@ export class AuditInterceptor implements NestInterceptor {
         details: { ...d?.details, ...extra },
       });
     };
+
     return next.handle().pipe(
       tap(() => record("ok")),
       catchError((err: unknown) => {
         record("error", { code: isNexusError(err) ? err.code : "INTERNAL_ERROR" });
+
         return throwError(() => err);
       }),
     );

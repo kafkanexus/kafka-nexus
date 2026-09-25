@@ -11,12 +11,14 @@ import { NexusIoAdapter } from "./gateway/io.adapter";
 /** Builds the fully configured app (used by main.ts and by tests). Does not listen. */
 export async function createApp(options: AppModuleOptions & { quiet?: boolean }): Promise<INestApplication> {
   const webDir = options.config.webDir ? resolve(options.config.webDir) : undefined;
+
   if (webDir && !existsSync(join(webDir, "index.html"))) {
     throw new Error(`NEXUS_WEB_DIR "${webDir}" does not contain an index.html (was the web UI built?)`);
   }
   const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(options), {
     logger: options.quiet ? false : ["log", "warn", "error"],
   });
+
   app.setGlobalPrefix("api", { exclude: ["metrics"] });
   app.useGlobalFilters(new ApiExceptionFilter());
   app.enableCors({
@@ -24,9 +26,11 @@ export async function createApp(options: AppModuleOptions & { quiet?: boolean })
     methods: ["GET", "PATCH", "OPTIONS"],
     credentials: true,
   });
+
   if (webDir) serveWebUi(app, webDir);
   app.useWebSocketAdapter(new NexusIoAdapter(app, options.config));
   app.enableShutdownHooks();
+
   return app;
 }
 
@@ -50,6 +54,7 @@ function serveWebUi(app: NestExpressApplication, webDir: string): void {
     // Only browsers navigating (explicit text/html) get the app shell; `Accept: */*` clients (curl, fetch,
     // Prometheus) must never be served HTML in place of an API answer or a 404.
     const wantsHtml = (req.headers.accept ?? "").includes("text/html");
+
     if (req.method !== "GET" || isApi || !wantsHtml) return next();
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("X-Frame-Options", "DENY");

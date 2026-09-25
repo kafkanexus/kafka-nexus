@@ -5,7 +5,9 @@ import { SchemaDecoder, SchemaRegistryClient, createOAuthTokenProvider } from ".
 
 const frame = (id: number, body: Buffer, prefix: number[] = []) => {
   const h = Buffer.alloc(5);
+
   h.writeUInt32BE(id, 1);
+
   return Buffer.concat([h, Buffer.from(prefix), body]);
 };
 
@@ -17,12 +19,15 @@ function registry(
     calls.push(url);
     const id = Number(String(url).split("/").pop());
     const s = schemas[id];
+
     if (s === undefined || typeof s === "number")
       return new Response(JSON.stringify({ message: "not found" }), {
         status: typeof s === "number" ? s : 404,
       });
+
     return new Response(JSON.stringify(s), { status: 200 });
   }) as unknown as typeof fetch;
+
   return { client: new SchemaRegistryClient({ url: "http://reg", fetchImpl }), calls };
 }
 
@@ -41,6 +46,7 @@ describe("SchemaDecoder", () => {
     const d = new SchemaDecoder(client);
     const a = await d.decode(frame(1, avroType.toBuffer({ name: "Ada", age: 36 })));
     const b = await d.decode(frame(1, avroType.toBuffer({ name: "Bob", age: 41 })));
+
     expect(a).toMatchObject({ format: "avro", schemaId: 1 });
     expect(JSON.parse(a!.json!)).toEqual({ name: "Ada", age: 36 });
     expect(JSON.parse(b!.json!).name).toBe("Bob");
@@ -50,6 +56,7 @@ describe("SchemaDecoder", () => {
   it("decodes JSON Schema payloads", async () => {
     const { client } = registry({ 2: { schema: "{}", schemaType: "JSON" } });
     const r = await new SchemaDecoder(client).decode(frame(2, Buffer.from('{"ok":true,"n":[1,2]}')));
+
     expect(r).toMatchObject({ format: "json" });
     expect(JSON.parse(r!.json!)).toEqual({ ok: true, n: [1, 2] });
   });
@@ -66,6 +73,7 @@ describe("SchemaDecoder", () => {
       const r = await new SchemaDecoder(client).decode(
         frame(3, enc(Order, { id: "o-1", total: 1234567890123, status: 1 }), [0]),
       );
+
       expect(r).toMatchObject({ format: "protobuf", schemaId: 3 });
       expect(JSON.parse(r!.json!)).toEqual({ id: "o-1", total: "1234567890123", status: "PAID" });
     });
@@ -74,6 +82,7 @@ describe("SchemaDecoder", () => {
       const { client } = registry({ 3: { schema: proto, schemaType: "PROTOBUF" } });
       // zigzag: count=1 → 0x02, index=1 → 0x02
       const r = await new SchemaDecoder(client).decode(frame(3, enc(Other, { x: "hello" }), [0x02, 0x02]));
+
       expect(JSON.parse(r!.json!)).toEqual({ x: "hello" });
     });
   });
@@ -85,6 +94,7 @@ describe("SchemaDecoder", () => {
       5: 500,
     });
     const d = new SchemaDecoder(client);
+
     expect(await d.decode(Buffer.from("plain text"))).toBeUndefined();
     expect(await d.decode(Buffer.from([0, 0, 0]))).toBeUndefined();
     expect((await d.decode(frame(99, Buffer.from("x"))))!.error).toMatch(/404/);
@@ -94,6 +104,7 @@ describe("SchemaDecoder", () => {
     );
     // a failed lookup is remembered briefly so a hot topic doesn't hammer the registry
     const before = calls.length;
+
     await d.decode(frame(99, Buffer.from("x")));
     await d.decode(frame(99, Buffer.from("x")));
     expect(calls.length).toBe(before);
@@ -103,6 +114,7 @@ describe("SchemaDecoder", () => {
     let t = 0;
     const { client, calls } = registry({});
     const d = new SchemaDecoder(client, () => t);
+
     await d.decode(frame(9, Buffer.from("x")));
     t = 31_000;
     await d.decode(frame(9, Buffer.from("x")));
@@ -124,11 +136,13 @@ describe("OAuth token provider", () => {
     let now = 0;
     const fetchImpl = vi.fn(async () => ok(`tok-${fetchImpl.mock.calls.length}`, 100));
     const get = createOAuthTokenProvider(cfg, fetchImpl as never, () => now);
+
     expect((await get()).value).toBe("tok-1");
     expect((await get()).value).toBe("tok-1");
     now = 75_000; // within the 30s safety margin of a 100s token
     expect((await get()).value).toBe("tok-2");
     const [url, init] = fetchImpl.mock.calls[0] as unknown as [string, RequestInit];
+
     expect(url).toBe("https://idp/token");
     expect(String(init.body)).toBe("grant_type=client_credentials&scope=kafka");
     expect((init.headers as Record<string, string>).authorization).toBe(
@@ -139,21 +153,25 @@ describe("OAuth token provider", () => {
   it("shares one in-flight request between concurrent callers", async () => {
     const fetchImpl = vi.fn(async () => ok("t"));
     const get = createOAuthTokenProvider(cfg, fetchImpl as never);
+
     await Promise.all([get(), get(), get()]);
     expect(fetchImpl).toHaveBeenCalledTimes(1);
   });
 
   it("maps failures to AUTHENTICATION_FAILED without leaking the secret", async () => {
     const bad = createOAuthTokenProvider(cfg, (async () => new Response("no", { status: 401 })) as never);
+
     await expect(bad()).rejects.toMatchObject({ code: "AUTHENTICATION_FAILED" });
     const down = createOAuthTokenProvider(cfg, (async () => {
       throw new Error("connect ECONNREFUSED sec ret");
     }) as never);
     const err = await down().catch((e) => e);
+
     expect(err.code).toBe("AUTHENTICATION_FAILED");
     expect(err.retriable).toBe(true);
     expect(JSON.stringify(err.toBody())).not.toContain("sec ret");
     const empty = createOAuthTokenProvider(cfg, (async () => new Response("{}", { status: 200 })) as never);
+
     await expect(empty()).rejects.toMatchObject({ code: "AUTHENTICATION_FAILED" });
   });
 });

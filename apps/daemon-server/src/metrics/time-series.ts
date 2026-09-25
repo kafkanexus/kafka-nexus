@@ -7,6 +7,7 @@ export class TimeSeries {
 
   push(t: number, value: number): void {
     this.points.push({ t, value });
+
     if (this.points.length > this.capacity) this.points.splice(0, this.points.length - this.capacity);
   }
 

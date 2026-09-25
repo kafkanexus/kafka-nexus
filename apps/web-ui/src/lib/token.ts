@@ -38,5 +38,6 @@ export function notifyApiTokenChanged(): void {
 
 export function subscribeApiToken(cb: () => void): () => void {
   listeners.add(cb);
+
   return () => listeners.delete(cb);
 }

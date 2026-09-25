@@ -8,13 +8,17 @@ import { ErrorNote, Field, ReadOnlyNotice } from "./field";
 /** "name: value" per line → headers object. Blank lines ignored; invalid lines reported. */
 export function parseHeaders(text: string): { headers: Record<string, string>; error?: string } {
   const headers: Record<string, string> = {};
+
   for (const [i, raw] of text.split("\n").entries()) {
     const line = raw.trim();
+
     if (!line) continue;
     const idx = line.indexOf(":");
+
     if (idx < 1) return { headers, error: `Header line ${i + 1} must look like "name: value"` };
     headers[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
   }
+
   return { headers };
 }
 
@@ -22,6 +26,7 @@ const looksLikeJson = (v: string) => /^\s*[{[]/.test(v);
 const validJson = (v: string) => {
   try {
     JSON.parse(v);
+
     return true;
   } catch {
     return false;
@@ -50,6 +55,7 @@ export function ProducePanel({ topic, partitions }: { topic: string; partitions:
     e.preventDefault();
     setResult(undefined);
     const h = parseHeaders(headersText);
+
     if (h.error) return setFormError(h.error);
     setFormError(undefined);
     mutation.mutate(

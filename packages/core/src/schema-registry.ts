@@ -26,11 +26,13 @@ export class SchemaRegistryClient {
 
   constructor(opts: SchemaRegistryOptions) {
     const u = new URL(opts.url);
+
     // Credentials belong in `auth`; never keep userinfo in the base URL where it could end up in errors.
     u.username = "";
     u.password = "";
     this.base = u.toString().replace(/\/$/, "");
     this.headers = { accept: "application/vnd.schemaregistry.v1+json" };
+
     if (opts.auth) {
       this.headers.authorization = `Basic ${Buffer.from(`${opts.auth.username}:${opts.auth.password}`).toString("base64")}`;
     }
@@ -40,6 +42,7 @@ export class SchemaRegistryClient {
 
   private async get<T>(path: string): Promise<T> {
     let res: Response;
+
     try {
       res = await this.fetchImpl(`${this.base}${path}`, {
         headers: this.headers,
@@ -48,6 +51,7 @@ export class SchemaRegistryClient {
     } catch (cause) {
       const timedOut =
         cause instanceof Error && (cause.name === "TimeoutError" || cause.name === "AbortError");
+
       throw new NexusError(
         "SCHEMA_REGISTRY_ERROR",
         timedOut ? "Schema Registry request timed out" : "Schema Registry is unreachable",
@@ -58,13 +62,16 @@ export class SchemaRegistryClient {
         },
       );
     }
+
     if (!res.ok) {
       let registryMessage: string | undefined;
+
       try {
         registryMessage = ((await res.json()) as { message?: string }).message;
       } catch {
         /* non-JSON error body */
       }
+
       throw new NexusError(
         "SCHEMA_REGISTRY_ERROR",
         `Schema Registry responded ${res.status}${registryMessage ? `: ${registryMessage}` : ""}`,
@@ -74,6 +81,7 @@ export class SchemaRegistryClient {
         },
       );
     }
+
     return (await res.json()) as T;
   }
 
@@ -89,6 +97,7 @@ export class SchemaRegistryClient {
     const r = await this.get<
       Omit<RegisteredSchema, "schemaType"> & { schemaType?: RegisteredSchema["schemaType"] }
     >(`/subjects/${encodeURIComponent(subject)}/versions/latest`);
+
     return { ...r, schemaType: r.schemaType ?? "AVRO" };
   }
 
@@ -98,6 +107,7 @@ export class SchemaRegistryClient {
       schemaType?: RegisteredSchema["schemaType"];
       references?: unknown[];
     }>(`/schemas/ids/${id}`);
+
     return {
       id,
       schema: r.schema,

@@ -2,6 +2,7 @@ import js from "@eslint/js";
 import tseslint from "typescript-eslint";
 import reactHooks from "eslint-plugin-react-hooks";
 import globals from "globals";
+import stylistic from "@stylistic/eslint-plugin";
 
 // Adapted from PulseHook: static checks that keep secrets out of logs.
 const SECRET_KEYS =
@@ -41,6 +42,26 @@ export default tseslint.config(
           message:
             "Do not log credentials or whole cluster configs. Log identifiers (cluster id, topic) instead.",
         },
+      ],
+    },
+  },
+  {
+    // Blank-line rhythm: readability convention, auto-fixable with `eslint --fix`.
+    plugins: { "@stylistic": stylistic },
+    rules: {
+      "@stylistic/padding-line-between-statements": [
+        "error",
+        {
+          blankLine: "always",
+          prev: "*",
+          next: ["return", "throw", "try", "if", "for", "while", "switch", "class", "export"],
+        },
+        { blankLine: "always", prev: ["const", "let", "var"], next: "*" },
+        { blankLine: "any", prev: ["const", "let", "var"], next: ["const", "let", "var"] },
+        { blankLine: "always", prev: "directive", next: "*" },
+        { blankLine: "any", prev: "directive", next: "directive" },
+        { blankLine: "always", prev: "import", next: "*" },
+        { blankLine: "any", prev: "import", next: "import" },
       ],
     },
   },

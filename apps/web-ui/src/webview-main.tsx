@@ -19,6 +19,7 @@ const bridge = createBridge(acquireVsCodeApi());
 // Follow the editor's colour theme (VS Code marks <body> with vscode-light / vscode-dark / vscode-high-contrast).
 const syncTheme = () =>
   document.documentElement.classList.toggle("dark", !document.body.classList.contains("vscode-light"));
+
 syncTheme();
 new MutationObserver(syncTheme).observe(document.body, { attributes: true, attributeFilter: ["class"] });
 

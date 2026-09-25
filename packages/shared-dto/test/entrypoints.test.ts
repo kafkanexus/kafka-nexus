@@ -16,6 +16,7 @@ describe("published entry points load in real Node (not just under a bundler/Vit
       'const m = await import("./dist/index.js"); console.log(Object.keys(m).sort().join(","))',
     ]);
     const cjs = run(["-e", 'console.log(Object.keys(require("./dist/index.cjs")).sort().join(","))']);
+
     expect(esm).toBe(cjs);
     expect(esm).toContain("ClusterConfigSchema");
     expect(esm).toContain("WebviewToHostSchema");

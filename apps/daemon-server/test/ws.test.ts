@@ -19,6 +19,7 @@ describe("ClusterGateway", () => {
     const s = await h.connect();
     const messages = collect(s, S.topicMessage);
     const ack = await emitAck(s, C.topicSubscribe, { topic: "orders" });
+
     expect(ack.ok).toBe(true);
     expect(typeof ack.subscriptionId).toBe("string");
     await waitFor(() => h.cluster.consumers.size === 1);
@@ -41,6 +42,7 @@ describe("ClusterGateway", () => {
       limit: 2,
       start: { type: "earliest" },
     });
+
     for (let i = 0; i < 3; i++) h.cluster.produce("orders", 0, { value: String(i) });
     await waitFor(() => ended.length === 1);
     expect(messages.map((m) => m.message.offset)).toEqual(["0", "1"]);
@@ -51,6 +53,7 @@ describe("ClusterGateway", () => {
   it("rejects malformed payloads and unknown topics/clusters via acks", async () => {
     const s = await h.connect();
     const bad = await emitAck(s, C.topicSubscribe, { topic: "no spaces allowed" });
+
     expect(bad).toMatchObject({ ok: false, error: { code: "VALIDATION_ERROR" } });
     expect(await emitAck(s, C.topicSubscribe, "garbage")).toMatchObject({ ok: false });
     expect(await emitAck(s, C.topicSubscribe, { topic: "orders", cluster: "nope" })).toMatchObject({
@@ -59,6 +62,7 @@ describe("ClusterGateway", () => {
     });
     const errors = collect(s, S.error);
     const missing = await emitAck(s, C.topicSubscribe, { topic: "ghost" });
+
     expect(missing.ok).toBe(true); // accepted, then the stream fails asynchronously
     await waitFor(() => errors.length === 1);
     expect(errors[0].error.code).toBe("TOPIC_NOT_FOUND");
@@ -67,6 +71,7 @@ describe("ClusterGateway", () => {
 
   it("closes the Kafka consumer when the client disconnects", async () => {
     const s = await h.connect();
+
     await emitAck(s, C.topicSubscribe, { topic: "orders" });
     await waitFor(() => h.cluster.consumers.size === 1);
     s.close();
@@ -77,6 +82,7 @@ describe("ClusterGateway", () => {
     const s = await h.connect();
     const ended = collect(s, S.topicEnded);
     const { subscriptionId } = await emitAck(s, C.topicSubscribe, { topic: "orders" });
+
     await waitFor(() => h.cluster.consumers.size === 1);
     expect(await emitAck(s, C.topicUnsubscribe, { subscriptionId })).toEqual({ ok: true });
     await waitFor(() => h.cluster.consumers.size === 0);
@@ -89,6 +95,7 @@ describe("ClusterGateway", () => {
     const [a, b] = [await h.connect(), await h.connect()];
     const ma = collect(a, S.topicMessage);
     const mb = collect(b, S.topicMessage);
+
     await emitAck(a, C.topicSubscribe, { topic: "orders" });
     await emitAck(b, C.topicSubscribe, { topic: "orders" });
     await waitFor(() => h.cluster.consumers.size === 2);
@@ -112,6 +119,7 @@ describe("ClusterGateway", () => {
     const status = collect(s, S.clusterStatus);
     const l = await emitAck(s, C.lagSubscribe, { groupId: "g", intervalMs: 1000 });
     const c = await emitAck(s, C.clusterSubscribe, { intervalMs: 1000 });
+
     await waitFor(() => lag.length >= 1 && status.length >= 1);
     expect(lag[0]).toMatchObject({
       subscriptionId: l.subscriptionId,
@@ -126,6 +134,7 @@ describe("ClusterGateway", () => {
   it("reports polling errors (e.g. missing group) as nexus.error and keeps the socket open", async () => {
     const s = await h.connect();
     const errors = collect(s, S.error);
+
     await emitAck(s, C.lagSubscribe, { groupId: "ghost", intervalMs: 1000 });
     await waitFor(() => errors.length >= 1);
     expect(errors[0].error.code).toBe("GROUP_NOT_FOUND");
@@ -137,6 +146,7 @@ describe("ClusterGateway limits and auth", () => {
   it("enforces the per-client subscription cap", async () => {
     h = await startDaemon({ NEXUS_MAX_STREAMS_PER_CLIENT: "2" }, (c) => c.addTopic("t"));
     const s = await h.connect();
+
     expect((await emitAck(s, C.topicSubscribe, { topic: "t" })).ok).toBe(true);
     expect((await emitAck(s, C.topicSubscribe, { topic: "t" })).ok).toBe(true);
     expect(await emitAck(s, C.topicSubscribe, { topic: "t" })).toMatchObject({
@@ -150,12 +160,14 @@ describe("ClusterGateway limits and auth", () => {
     await expect(h.connect()).rejects.toThrow(/UNAUTHORIZED/);
     await expect(h.connect({ token: "wrong-wrong-wrong-wrong" })).rejects.toThrow();
     const ok = await h.connect({ token: "a-sufficiently-long-token" });
+
     expect(ok.connected).toBe(true);
   });
 
   it("closes every consumer on application shutdown", async () => {
     h = await startDaemon({}, (c) => c.addTopic("t"));
     const s = await h.connect();
+
     await emitAck(s, C.topicSubscribe, { topic: "t" });
     await waitFor(() => h.cluster.consumers.size === 1);
     await h.app.close();

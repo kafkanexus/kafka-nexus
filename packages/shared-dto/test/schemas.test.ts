@@ -14,6 +14,7 @@ import {
 describe("ClusterConfigSchema", () => {
   it("applies defaults for a minimal plaintext cluster", () => {
     const cfg = ClusterConfigSchema.parse({ id: "local", bootstrapServers: ["localhost:9092"] });
+
     expect(cfg.clientId).toBe("kafka-nexus");
     expect(cfg.securityProtocol).toBe("PLAINTEXT");
   });
@@ -24,11 +25,13 @@ describe("ClusterConfigSchema", () => {
       bootstrapServers: ["b:9093"],
       securityProtocol: "SASL_SSL",
     });
+
     expect(r.success).toBe(false);
   });
 
   it("rejects sasl on PLAINTEXT and ssl on SASL_PLAINTEXT", () => {
     const sasl = { mechanism: "plain", username: "u", password: "p" };
+
     expect(ClusterConfigSchema.safeParse({ id: "p", bootstrapServers: ["b:1"], sasl }).success).toBe(false);
     expect(
       ClusterConfigSchema.safeParse({
@@ -60,6 +63,7 @@ describe("ClusterConfigSchema", () => {
       },
     });
     const json = JSON.stringify(toPublicClusterConfig(cfg));
+
     for (const secret of ["hunter2", "PRIVATE KEY", 'pp"', "regpass"]) expect(json).not.toContain(secret);
     expect(toPublicClusterConfig(cfg).saslMechanism).toBe("scram-sha-512");
   });
@@ -68,6 +72,7 @@ describe("ClusterConfigSchema", () => {
 describe("redaction", () => {
   it("redacts sensitive keys recursively", () => {
     const out = redactSecrets({ a: 1, sasl: { password: "x" }, nested: [{ apiToken: "t", ok: "y" }] });
+
     expect(JSON.stringify(out)).not.toContain('"x"');
     expect(out.nested[0]).toEqual({ apiToken: REDACTED, ok: "y" });
   });
@@ -91,6 +96,7 @@ describe("TopicConfigOverrideSchema", () => {
     const r = TopicConfigOverrideSchema.parse({
       configs: { "retention.ms": "86400000", "cleanup.policy": "compact,delete", "flush.messages": "10" },
     });
+
     expect(r.dryRun).toBe(false);
     expect(r.allowDestructive).toBe(false);
   });
@@ -118,6 +124,7 @@ describe("KafkaMessagePayloadSchema / ws", () => {
     headers: [],
     valueFormat: "json",
   };
+
   it("parses a valid message", () => expect(KafkaMessagePayloadSchema.safeParse(base).success).toBe(true));
   it("rejects non-numeric offsets", () =>
     expect(KafkaMessagePayloadSchema.safeParse({ ...base, offset: "abc" }).success).toBe(false));

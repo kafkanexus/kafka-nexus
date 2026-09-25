@@ -29,23 +29,30 @@ export class AuthGuard implements CanActivate {
 
     if (isPublic) {
       req.principal = principal ?? { name: "anonymous", role: "viewer" };
+
       return true;
     }
+
     if (!principal) throw new NexusError("UNAUTHORIZED", "Missing or invalid bearer token");
     req.principal = principal;
 
     const required: Role =
       this.reflector.getAllAndOverride<Role | undefined>(REQUIRED_ROLE, targets) ?? "viewer";
+
     if (!hasRole(principal.role, required)) {
       this.deny(req, principal, "insufficient role", required);
+
       throw new NexusError("FORBIDDEN", `This operation requires the "${required}" role`, {
         details: { required, actual: principal.role },
       });
     }
+
     if (required !== "viewer" && this.auth.readOnly) {
       this.deny(req, principal, "read-only mode", required);
+
       throw new NexusError("READ_ONLY", "The daemon is running in read-only mode; changes are disabled");
     }
+
     return true;
   }
 

@@ -78,6 +78,7 @@ export class TopicController {
     @Query(clusterQuery()) q: ClusterQuery,
   ): Promise<{ deleted: string }> {
     await this.topics.delete(name, b.confirmName, q.cluster);
+
     return { deleted: name };
   }
 
@@ -143,6 +144,7 @@ export class TopicController {
     @Query(clusterQuery()) q: ClusterQuery,
   ): Promise<{ accepted: number }> {
     await this.topics.reassign(name, b.partitions, q.cluster);
+
     return { accepted: b.partitions.length };
   }
 

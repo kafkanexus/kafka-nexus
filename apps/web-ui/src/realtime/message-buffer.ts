@@ -15,9 +15,11 @@ export class MessageBuffer {
 
   push(message: KafkaMessagePayload): void {
     this.items.push(message);
+
     if (this.items.length > this.capacity) {
       // Evict in chunks so a hot stream doesn't pay O(n) per message.
       const drop = Math.max(1, Math.floor(this.capacity / 10), this.items.length - this.capacity);
+
       this.items.splice(0, drop);
       this._evicted += drop;
     }

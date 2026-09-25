@@ -28,25 +28,31 @@ export function RealtimeProvider({ children, client }: { children: ReactNode; cl
       client ?? new RealtimeClient({ url: import.meta.env.VITE_NEXUS_API_URL ?? "", getToken: getApiToken }),
     [client],
   );
+
   useEffect(() => {
     instance.connect();
     const offToken = subscribeApiToken(() => instance.reconnect());
+
     return () => {
       offToken();
       instance.disconnect();
     };
   }, [instance]);
+
   return <RealtimeContext.Provider value={instance}>{children}</RealtimeContext.Provider>;
 }
 
 function useClient(): RealtimeClient {
   const c = useContext(RealtimeContext);
+
   if (!c) throw new Error("RealtimeProvider is missing");
+
   return c;
 }
 
 export function useRealtimeState(): RealtimeState {
   const c = useClient();
+
   return useSyncExternalStore(c.subscribeState, c.getState, c.getState);
 }
 
@@ -57,14 +63,17 @@ export function useClusterStatusStream(
 ): { status?: ClusterStatus; error?: ApiErrorBody } {
   const client = useClient();
   const [state, setState] = useState<{ status?: ClusterStatus; error?: ApiErrorBody }>({});
+
   useEffect(() => {
     if (!enabled || !cluster) return;
     setState({});
+
     return client.subscribeCluster(
       { cluster, intervalMs: 5000 },
       { onStatus: (status) => setState({ status }), onError: (error) => setState((s) => ({ ...s, error })) },
     );
   }, [client, cluster, enabled]);
+
   return state;
 }
 
@@ -75,14 +84,17 @@ export function useConsumerLagStream(
 ): { lag?: ConsumerGroupLag; error?: ApiErrorBody } {
   const client = useClient();
   const [state, setState] = useState<{ lag?: ConsumerGroupLag; error?: ApiErrorBody }>({});
+
   useEffect(() => {
     if (!cluster || !groupId) return;
     setState({});
+
     return client.subscribeLag(
       { cluster, groupId, intervalMs: 5000 },
       { onLag: (lag) => setState({ lag }), onError: (error) => setState((s) => ({ ...s, error })) },
     );
   }, [client, cluster, groupId]);
+
   return state;
 }
 
@@ -118,9 +130,11 @@ export function useTopicStream(params: TopicSubscribeInput | null, capacity = 20
   useEffect(() => {
     if (!key) {
       setStatus("idle");
+
       return;
     }
     const p = JSON.parse(key) as TopicSubscribeInput;
+
     setStatus("starting");
     setError(undefined);
     setGap(false);
@@ -132,6 +146,7 @@ export function useTopicStream(params: TopicSubscribeInput | null, capacity = 20
     const unsubscribe = client.subscribeTopic(p, {
       onSubscribed: ({ resumed }) => {
         setStatus("streaming");
+
         if (resumed) setGap(true);
       },
       onMessage: (m) => {
@@ -144,6 +159,7 @@ export function useTopicStream(params: TopicSubscribeInput | null, capacity = 20
         setStatus("error");
       },
     });
+
     return () => {
       clearInterval(flush);
       unsubscribe();

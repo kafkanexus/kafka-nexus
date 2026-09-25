@@ -16,6 +16,7 @@ export const cluster = {
   securityProtocol: "PLAINTEXT",
   sslEnabled: false,
 };
+
 export const part = (id: number, over = {}) => ({
   partitionId: id,
   leader: 1,
@@ -28,6 +29,7 @@ export const part = (id: number, over = {}) => ({
   messageCount: "10",
   ...over,
 });
+
 export const topic = (name: string, over = {}) => ({
   name,
   isInternal: false,
@@ -38,6 +40,7 @@ export const topic = (name: string, over = {}) => ({
   partitions: [part(0), part(1)],
   ...over,
 });
+
 export const status = {
   clusterId: "default",
   kafkaClusterId: "abc",
@@ -48,6 +51,7 @@ export const status = {
   checkedAt: new Date().toISOString(),
   schemaRegistry: "not_configured",
 };
+
 export const configs = {
   topic: "orders",
   overrides: { "retention.ms": "86400000" },
@@ -114,6 +118,7 @@ export function harness(overrides: Partial<Record<keyof ApiClient, unknown>> = {
   const socket = new FakeSocket();
   const realtime = new RealtimeClient({ url: "http://x", socketFactory: () => socket });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });
+
   localStorage.clear();
   render(
     <Providers queryClient={queryClient} api={api as unknown as ApiClient} realtime={realtime}>
@@ -123,5 +128,6 @@ export function harness(overrides: Partial<Record<keyof ApiClient, unknown>> = {
     </Providers>,
   );
   act(() => socket.serverConnects());
+
   return { api, socket, realtime };
 }

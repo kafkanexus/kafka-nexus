@@ -13,7 +13,9 @@ export class ZodPipe<S extends z.ZodType> implements PipeTransform<unknown, z.ou
 
   transform(value: unknown): z.output<S> {
     const r = this.schema.safeParse(value);
+
     if (r.success) return r.data;
+
     throw new NexusError(this.code, "Invalid request", {
       details: { issues: r.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) },
     });

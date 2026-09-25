@@ -10,6 +10,7 @@ function loadDotEnv(): void {
   for (const p of [resolve(process.cwd(), "../../.env"), resolve(process.cwd(), ".env")]) {
     if (existsSync(p)) {
       process.loadEnvFile(p);
+
       return;
     }
   }
@@ -20,6 +21,7 @@ async function main(): Promise<void> {
   const logger = new Logger("Bootstrap");
   const config = loadConfig();
   const app = await createApp({ config });
+
   await app.listen(config.port, config.host);
   logger.log(
     `Kafka Nexus daemon listening on http://${config.host}:${config.port} (clusters: ${config.clusters.map((c) => c.id).join(", ")}; ` +
@@ -35,6 +37,7 @@ main().catch((err: unknown) => {
       : err instanceof Error
         ? `${err.name}: ${err.message}`
         : "unknown error";
+
   new Logger("Bootstrap").error(`Failed to start: ${message}`);
   process.exit(1);
 });

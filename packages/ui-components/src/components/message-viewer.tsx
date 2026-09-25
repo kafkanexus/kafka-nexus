@@ -16,8 +16,11 @@ export function formatMessageData(
   format: KafkaMessagePayload["valueFormat"] = "text",
 ): string {
   if (!data) return "∅ (null)";
+
   if (data.sizeBytes === 0) return "(empty)";
+
   if (data.encoding === "base64") return data.data;
+
   if (format === "json" && !data.truncated) {
     try {
       return JSON.stringify(JSON.parse(data.data), null, 2);
@@ -25,6 +28,7 @@ export function formatMessageData(
       /* fall through to raw text */
     }
   }
+
   return data.data;
 }
 
@@ -74,6 +78,7 @@ export function MessageViewer({
 
   const onScroll = () => {
     const el = scrollRef.current;
+
     if (el && follow && el.scrollHeight - el.scrollTop - el.clientHeight > ROW_HEIGHT * 2)
       onFollowChange(false);
   };
@@ -115,6 +120,7 @@ export function MessageViewer({
                 const m = messages[v.index]!;
                 const key = messageKey(m);
                 const isSel = key === selectedKey;
+
                 return (
                   <div
                     key={key}
@@ -132,6 +138,7 @@ export function MessageViewer({
                           e.key === "ArrowDown"
                             ? e.currentTarget.nextElementSibling
                             : e.currentTarget.previousElementSibling;
+
                         (sib as HTMLElement | null)?.focus();
                       }
                     }}
@@ -179,6 +186,7 @@ export function MessageDetail({ message }: { message: KafkaMessagePayload }) {
       /* clipboard unavailable (e.g. inside a webview) */
     }
   };
+
   return (
     <section
       aria-label="Message detail"

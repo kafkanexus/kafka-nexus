@@ -42,6 +42,7 @@ function ClusterExplorer() {
   const topics = useTopics(clusterId);
   const [filter, setFilter] = useState("");
   const ref = useRef<HTMLInputElement>(null);
+
   useHotkey("/", () => ref.current?.focus());
   const visible = useMemo(
     () =>
@@ -50,6 +51,7 @@ function ClusterExplorer() {
         .slice(0, 200),
     [topics.data, filter],
   );
+
   return (
     <div className="flex min-h-0 flex-1 flex-col gap-2">
       <div className="px-1 text-xs uppercase tracking-wide text-muted-foreground">Topics</div>
@@ -98,6 +100,7 @@ export function AppShell(): ReactNode {
   const [theme, toggleTheme] = useTheme(!embedded);
   const { me, readOnly, isAdmin } = useAbilities();
   const navigate = useNavigate();
+
   useHotkey("g", () => navigate("/"), { chord: "o" });
   useHotkey("g", () => navigate("/topics"), { chord: "t" });
   useHotkey("g", () => navigate("/consumer-groups"), { chord: "c" });

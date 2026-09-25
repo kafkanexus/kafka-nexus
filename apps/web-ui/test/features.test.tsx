@@ -65,8 +65,10 @@ describe("resetting an override", () => {
         dryRun: false,
         changes: [{ key: "retention.ms", from: "86400000", to: null }],
       });
+
     harness({ updateTopicConfigs }, "/topics/orders?tab=config");
     const user = userEvent.setup();
+
     await screen.findByRole("table", { name: "Topic configuration" });
     expect(screen.getAllByRole("button", { name: /Reset .* to the broker default/ })).toHaveLength(1); // only the override row
     await user.click(screen.getByRole("button", { name: "Reset retention.ms to the broker default" }));
@@ -98,8 +100,10 @@ describe("producing messages", () => {
       timestamp: "now",
       sizeBytes: 12,
     }));
+
     harness({ produce }, "/topics/orders?tab=produce");
     const user = userEvent.setup();
+
     await screen.findByRole("form", { name: "Produce a message" });
     await ready(/^Key/);
     await user.type(screen.getByLabelText(/^Key/), "order-1");
@@ -123,8 +127,10 @@ describe("producing messages", () => {
       .mockRejectedValue(
         new ApiError({ code: "TOPIC_NOT_FOUND", message: "no such topic", retriable: false }, 404),
       );
+
     harness({ produce }, "/topics/orders?tab=produce");
     const user = userEvent.setup();
+
     await screen.findByRole("form", { name: "Produce a message" });
     await ready("Value");
     await user.type(screen.getByLabelText(/^Value/), "{{bad json");
@@ -164,10 +170,13 @@ describe("producing messages", () => {
 describe("topic lifecycle (admin)", () => {
   it("creates a topic and navigates to it", async () => {
     const createTopic = vi.fn(async (b: { name: string }) => topic(b.name));
+
     harness({ createTopic }, "/topics");
     const user = userEvent.setup();
+
     await user.click(await screen.findByRole("button", { name: "New topic" }));
     const form = screen.getByRole("form", { name: "Create topic" });
+
     expect(within(form).getByRole("button", { name: "Create topic" })).toBeDisabled();
     await user.type(within(form).getByLabelText(/Topic name/), "bad name!");
     expect(within(form).getByText(/Letters, digits/)).toBeInTheDocument();
@@ -192,9 +201,11 @@ describe("topic lifecycle (admin)", () => {
 
   it("deleting requires typing the exact topic name", async () => {
     const deleteTopic = vi.fn(async () => ({ deleted: "orders" }));
+
     harness({ deleteTopic }, "/topics/orders?tab=settings");
     const user = userEvent.setup();
     const del = await screen.findByRole("button", { name: "Delete topic" });
+
     expect(del).toBeDisabled();
     await user.type(screen.getByLabelText("Type the topic name to confirm"), "order");
     expect(del).toBeDisabled();
@@ -207,6 +218,7 @@ describe("topic lifecycle (admin)", () => {
   it("adds partitions and starts a reassignment, validating the replica list", async () => {
     const increasePartitions = vi.fn(async () => topic("orders", { partitionCount: 5 }));
     const reassignPartitions = vi.fn(async () => ({ accepted: 1 }));
+
     harness(
       {
         increasePartitions,
@@ -218,6 +230,7 @@ describe("topic lifecycle (admin)", () => {
       "/topics/orders?tab=settings",
     );
     const user = userEvent.setup();
+
     await screen.findByRole("button", { name: "Add partitions" });
     await user.clear(screen.getByLabelText(/New total/));
     await user.type(screen.getByLabelText(/New total/), "5");
@@ -252,8 +265,10 @@ describe("ACL and audit pages", () => {
     const acls = vi.fn(async () => [acl]);
     const createAcl = vi.fn(async (a: unknown) => a);
     const deleteAcl = vi.fn(async () => ({ deleted: 1 }));
+
     harness({ acls, createAcl, deleteAcl }, "/acls");
     const user = userEvent.setup();
+
     expect(await screen.findByRole("table", { name: "ACLs" })).toHaveTextContent("User:alice");
     await user.type(screen.getByLabelText("Resource name"), "payments");
     await user.clear(screen.getByLabelText("Principal"));
@@ -312,8 +327,10 @@ describe("ACL and audit pages", () => {
         details: { reason: "insufficient role" },
       },
     ]);
+
     harness({ audit }, "/audit");
     const table = await screen.findByRole("table", { name: "Audit log" });
+
     expect(within(table).getByText("topic.delete")).toBeInTheDocument();
     expect(within(table).getByText("denied")).toBeInTheDocument();
     expect(within(table).getByText(/insufficient role/)).toBeInTheDocument();
@@ -328,12 +345,14 @@ describe("history charts", () => {
       { lagHistory, throughputHistory: vi.fn(async () => ({ topic: "orders", intervalMs: 15000, points })) },
       "/topics/orders",
     );
+
     expect(await screen.findByRole("img", { name: /records\/s: latest 30/ })).toBeInTheDocument();
     act(() => socket.serverConnects());
   });
 
   it("shows total-lag history for a consumer group", async () => {
     const points = [5, 9, 7].map((v, i) => ({ t: i * 15000, value: v }));
+
     harness(
       { lagHistory: vi.fn(async () => ({ groupId: "billing", intervalMs: 15000, points })) },
       "/consumer-groups",

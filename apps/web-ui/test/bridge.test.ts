@@ -11,6 +11,7 @@ function setup() {
   const bridge = createBridge({ postMessage: (m) => sent.push(m) }, win);
   const fromHost = (m: HostToWebview) =>
     (win as unknown as EventTarget).dispatchEvent(Object.assign(new Event("message"), { data: m }));
+
   return { sent, bridge, fromHost };
 }
 
@@ -21,6 +22,7 @@ describe("webview bridge: HTTP", () => {
     const { sent, bridge, fromHost } = setup();
     const api = new ApiClient({ fetchImpl: bridge.fetch });
     const p = api.topics("prod");
+
     expect(sent[0]).toMatchObject({ type: "http", method: "GET", path: "/api/topics?cluster=prod" });
     fromHost({ type: "http.result", id: (sent[0] as { id: number }).id, status: 200, body: { data: [] } });
     expect(await p).toEqual([]);
@@ -30,6 +32,7 @@ describe("webview bridge: HTTP", () => {
     const { sent, bridge, fromHost } = setup();
     const api = new ApiClient({ fetchImpl: bridge.fetch });
     const p = api.updateTopicConfigs("t", { configs: { "retention.ms": "1000000" }, dryRun: true });
+
     expect(sent[0]).toMatchObject({
       method: "PATCH",
       path: "/api/topics/t/configs",
@@ -56,18 +59,21 @@ describe("webview bridge: HTTP", () => {
     const a = bridge.fetch("/api/health");
     const b = bridge.fetch("/api/clusters");
     const [ida, idb] = sent.map((m) => (m as { id: number }).id);
+
     fromHost({ type: "http.result", id: idb!, status: 200, body: { data: "B" } });
     fromHost({ type: "http.result", id: ida!, status: 200, body: { data: "A" } });
     expect(await (await a).json()).toEqual({ data: "A" });
     expect(await (await b).json()).toEqual({ data: "B" });
     const stuck = bridge.fetch("/api/topics");
     const assertion = expect(stuck).rejects.toThrow(/timed out/);
+
     await vi.advanceTimersByTimeAsync(31_000);
     await assertion;
   });
 
   it("ignores malformed and unsolicited host messages", () => {
     const { bridge, fromHost } = setup();
+
     expect(() => {
       fromHost(null as never);
       fromHost({ type: 5 } as never);
@@ -82,16 +88,19 @@ describe("webview bridge: realtime over postMessage", () => {
   it("drives the real RealtimeClient: connect, subscribe (acked), stream, reconnect, unsubscribe", () => {
     const { sent, bridge, fromHost } = setup();
     const client = new RealtimeClient({ socketFactory: () => bridge.socket });
+
     client.connect();
     expect(sent.at(-1)).toEqual({ type: "ws.connect" });
 
     const onMessage = vi.fn();
     const stop = client.subscribeTopic({ topic: "orders" }, { onMessage });
+
     expect(sent.filter((m) => m.type === "ws.emit")).toHaveLength(0); // waits for the connection
 
     fromHost({ type: "ws.state", state: "connect" });
     expect(client.getState().status).toBe("connected");
     const subscribe = sent.find((m) => m.type === "ws.emit") as Extract<WebviewToHost, { type: "ws.emit" }>;
+
     expect(subscribe).toMatchObject({ event: "topic.subscribe", payload: { topic: "orders" } });
     fromHost({ type: "ws.ack", id: subscribe.id, response: { ok: true, subscriptionId: "srv-1" } });
 
@@ -114,6 +123,7 @@ describe("webview bridge: realtime over postMessage", () => {
   it("reports connection errors and unauthorized rejections", () => {
     const { bridge, fromHost } = setup();
     const client = new RealtimeClient({ socketFactory: () => bridge.socket });
+
     client.connect();
     fromHost({ type: "ws.state", state: "connect_error", message: "UNAUTHORIZED" });
     expect(client.getState()).toMatchObject({
@@ -126,6 +136,7 @@ describe("webview bridge: realtime over postMessage", () => {
     const { sent, bridge, fromHost } = setup();
     const cb = vi.fn();
     const off = bridge.onTokenChanged(cb);
+
     fromHost({ type: "token.changed" });
     expect(cb).toHaveBeenCalledTimes(1);
     off();

@@ -23,8 +23,10 @@ export function createOAuthTokenProvider(
 
   const fetchToken = async () => {
     const body = new URLSearchParams({ grant_type: "client_credentials" });
+
     if (cfg.scope) body.set("scope", cfg.scope);
     let res: Response;
+
     try {
       res = await fetchImpl(cfg.tokenEndpoint, {
         method: "POST",
@@ -41,6 +43,7 @@ export function createOAuthTokenProvider(
         cause,
       });
     }
+
     if (!res.ok) {
       throw new NexusError("AUTHENTICATION_FAILED", `OAuth token endpoint responded ${res.status}`, {
         retriable: res.status >= 500,
@@ -51,10 +54,12 @@ export function createOAuthTokenProvider(
       access_token?: unknown;
       expires_in?: unknown;
     } | null;
+
     if (!json || typeof json.access_token !== "string" || json.access_token.length === 0) {
       throw new NexusError("AUTHENTICATION_FAILED", "OAuth token endpoint returned no access_token");
     }
     const ttlSeconds = typeof json.expires_in === "number" && json.expires_in > 0 ? json.expires_in : 300;
+
     return { value: json.access_token, expiresAt: now() + ttlSeconds * 1000 };
   };
 
@@ -66,6 +71,7 @@ export function createOAuthTokenProvider(
         inflight = undefined;
       });
     const t = await inflight;
+
     return { value: t.value };
   };
 }

@@ -55,10 +55,12 @@ function GroupDetail({ groupId }: { groupId: string }) {
   const details = useConsumerGroup(clusterId, groupId);
   const live = useConsumerLagStream(clusterId, groupId);
   const history = useLagHistory(clusterId, groupId);
+
   return (
     <QueryBoundary query={details} label="Loading group…">
       {(g) => {
         const lag: ConsumerGroupLag | undefined = live.lag ?? g.lag;
+
         return (
           <div className="flex flex-col gap-4 p-4">
             <div className="flex flex-wrap items-center gap-3">
@@ -163,6 +165,7 @@ export function ConsumerGroupsPage() {
       ),
     },
   ];
+
   return (
     <div className="grid min-h-0 flex-1 grid-cols-1 lg:grid-cols-[minmax(18rem,24rem)_minmax(0,1fr)]">
       <div className="flex min-h-0 flex-col border-b border-border lg:border-b-0 lg:border-r">

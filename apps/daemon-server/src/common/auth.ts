@@ -3,6 +3,7 @@ import { SetMetadata } from "@nestjs/common";
 import type { Role } from "@kafka-nexus/shared-dto";
 
 export const IS_PUBLIC = "nexus:isPublic";
+
 export const REQUIRED_ROLE = "nexus:requiredRole";
 
 /** No token needed (e.g. /api/health). */
@@ -28,5 +29,6 @@ export function tokenMatches(expected: string, presented: string | undefined): b
 
 export function bearerFrom(header: string | undefined): string | undefined {
   const m = /^Bearer\s+(.+)$/i.exec(header ?? "");
+
   return m?.[1];
 }

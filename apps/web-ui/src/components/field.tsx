@@ -24,6 +24,7 @@ export function Field({
 export function ErrorNote({ error }: { error: unknown }) {
   if (!error) return null;
   const e = error as { body?: { code?: string; message?: string }; message?: string };
+
   return (
     <div role="alert" className="rounded border border-destructive/40 bg-destructive/10 p-3 text-sm">
       {e.body?.code && <strong className="font-medium">{e.body.code}</strong>}

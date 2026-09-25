@@ -8,6 +8,7 @@ import { setApiToken } from "../lib/token";
 export function TokenPrompt() {
   const [value, setValue] = useState("");
   const { embedded, requestApiToken } = useEmbedded();
+
   if (embedded) {
     return (
       <div className="mx-auto flex max-w-sm flex-col gap-3 px-6 py-12">
@@ -24,8 +25,10 @@ export function TokenPrompt() {
   }
   const submit = (e: FormEvent) => {
     e.preventDefault();
+
     if (value.trim()) setApiToken(value.trim());
   };
+
   return (
     <form onSubmit={submit} className="mx-auto flex max-w-sm flex-col gap-3 px-6 py-12">
       <h2 className="text-sm font-medium">API token required</h2>
@@ -65,9 +68,13 @@ export function QueryBoundary<T>({
             },
             0,
           );
+
     if (err.body.code === "UNAUTHORIZED") return <TokenPrompt />;
+
     return <ErrorState error={err.body} onRetry={() => void query.refetch()} />;
   }
+
   if (query.isLoading || query.data === undefined) return <LoadingState label={label} />;
+
   return <>{children(query.data)}</>;
 }

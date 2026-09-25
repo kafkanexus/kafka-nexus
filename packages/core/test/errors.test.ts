@@ -26,17 +26,20 @@ describe("toNexusError", () => {
       errors: [inner],
     });
     const e = toNexusError(agg, { topic: "t" });
+
     expect(e.code).toBe("AUTHORIZATION_FAILED");
     expect(e.details).toMatchObject({ kafkaType: "TOPIC_AUTHORIZATION_FAILED" });
     const invalidRf = Object.assign(new Error("Topic creation errors"), {
       name: "KafkaJSAggregateError",
       errors: [kerr("KafkaJSCreateTopicError", { type: "INVALID_REPLICATION_FACTOR" })],
     });
+
     expect(toNexusError(invalidRf).code).toBe("INVALID_CONFIGURATION");
     const exists = Object.assign(new Error("x"), {
       name: "KafkaJSAggregateError",
       errors: [kerr("KafkaJSCreateTopicError", { type: "TOPIC_ALREADY_EXISTS" })],
     });
+
     expect(toNexusError(exists).code).toBe("TOPIC_ALREADY_EXISTS");
   });
 
@@ -45,15 +48,18 @@ describe("toNexusError", () => {
       name: "KafkaJSNumberOfRetriesExceeded",
       cause: kerr("KafkaJSConnectionError"),
     });
+
     expect(toNexusError(wrapped).code).toBe("BROKER_UNAVAILABLE");
     const e = toNexusError(kerr("KafkaJSProtocolError", { type: "TOPIC_AUTHORIZATION_FAILED" }), {
       topic: "t",
     });
+
     expect(e.details).toMatchObject({ kafkaType: "TOPIC_AUTHORIZATION_FAILED", topic: "t" });
   });
 
   it("passes NexusErrors through and never serializes the cause", () => {
     const n = new NexusError("TIMEOUT", "t", { cause: new Error("secret-cause") });
+
     expect(toNexusError(n)).toBe(n);
     expect(isNexusError(n)).toBe(true);
     expect(JSON.stringify(n.toBody())).not.toContain("secret-cause");
@@ -63,6 +69,7 @@ describe("toNexusError", () => {
 describe("encodeBytes", () => {
   it("does not split multi-byte characters when truncating", () => {
     const r = encodeBytes(Buffer.from("héllo wörld"), 2);
+
     expect(r).toMatchObject({ encoding: "utf8", truncated: true, data: "h" });
   });
 });
@@ -74,12 +81,15 @@ describe("SchemaRegistryClient", () => {
       auth: { username: "a", password: "b" },
       fetchImpl,
     });
+
   it("lists subjects with basic auth and without URL credentials", async () => {
     let seen: { url: string; auth?: string } | undefined;
     const c = mk((async (url: string, init: RequestInit) => {
       seen = { url, auth: (init.headers as Record<string, string>).authorization };
+
       return new Response(JSON.stringify(["a-value"]), { status: 200 });
     }) as unknown as typeof fetch);
+
     expect(await c.listSubjects()).toEqual(["a-value"]);
     expect(seen!.url).toBe("http://reg:8081/subjects");
     expect(seen!.auth).toBe(`Basic ${Buffer.from("a:b").toString("base64")}`);
@@ -91,6 +101,7 @@ describe("SchemaRegistryClient", () => {
           status: 404,
         })) as unknown as typeof fetch,
     );
+
     await expect(http.getLatestSchema("x")).rejects.toMatchObject({
       code: "SCHEMA_REGISTRY_ERROR",
       message: expect.stringContaining("404"),
@@ -98,6 +109,7 @@ describe("SchemaRegistryClient", () => {
     const net = mk((async () => {
       throw new TypeError("fetch failed");
     }) as unknown as typeof fetch);
+
     await expect(net.ping()).rejects.toMatchObject({ code: "SCHEMA_REGISTRY_ERROR", retriable: true });
   });
 });

@@ -44,12 +44,15 @@ export function DataTable<T>({
 
   const sorted = useMemo(() => {
     const col = columns.find((c) => c.id === sort?.columnId);
+
     if (!col?.sortValue || !sort) return rows;
     const get = col.sortValue;
     const dir = sort.direction === "asc" ? 1 : -1;
+
     return [...rows].sort((a, b) => {
       const x = get(a);
       const y = get(b);
+
       return (
         (typeof x === "number" && typeof y === "number" ? x - y : String(x).localeCompare(String(y))) * dir
       );
@@ -71,6 +74,7 @@ export function DataTable<T>({
       e.preventDefault();
       const sibling =
         e.key === "ArrowDown" ? e.currentTarget.nextElementSibling : e.currentTarget.previousElementSibling;
+
       (sibling as HTMLElement | null)?.focus();
     }
   };
@@ -85,6 +89,7 @@ export function DataTable<T>({
           <tr className="border-b border-border">
             {columns.map((c) => {
               const active = sort?.columnId === c.id;
+
               return (
                 <th
                   key={c.id}
@@ -129,6 +134,7 @@ export function DataTable<T>({
           {sorted.map((row) => {
             const id = getRowId(row);
             const selected = id === selectedRowId;
+
             return (
               <tr
                 key={id}

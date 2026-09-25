@@ -6,6 +6,7 @@ export const ConsumerGroupSummarySchema = z.object({
   protocolType: z.string(),
   state: z.string().optional(),
 });
+
 export type ConsumerGroupSummary = z.infer<typeof ConsumerGroupSummarySchema>;
 
 export const ConsumerGroupMemberSchema = z.object({
@@ -24,6 +25,7 @@ export const PartitionLagSchema = z.object({
   /** logEndOffset - committedOffset (or - logStartOffset when nothing is committed). */
   lag: z.number(),
 });
+
 export type PartitionLag = z.infer<typeof PartitionLagSchema>;
 
 export const ConsumerGroupLagSchema = z.object({
@@ -33,6 +35,7 @@ export const ConsumerGroupLagSchema = z.object({
   partitions: z.array(PartitionLagSchema),
   checkedAt: z.string(),
 });
+
 export type ConsumerGroupLag = z.infer<typeof ConsumerGroupLagSchema>;
 
 export const ConsumerGroupDetailsSchema = z.object({
@@ -43,4 +46,5 @@ export const ConsumerGroupDetailsSchema = z.object({
   members: z.array(ConsumerGroupMemberSchema),
   lag: ConsumerGroupLagSchema.optional(),
 });
+
 export type ConsumerGroupDetails = z.infer<typeof ConsumerGroupDetailsSchema>;

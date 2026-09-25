@@ -18,6 +18,7 @@ export function renderWebviewHtml({ nonce, cspSource, scriptUri, styleUri }: Web
     `img-src ${cspSource} data:`,
     `font-src ${cspSource}`,
   ].join("; ");
+
   return `<!DOCTYPE html>
 <html lang="en" class="dark">
 <head>

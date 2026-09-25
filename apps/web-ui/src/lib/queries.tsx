@@ -32,6 +32,7 @@ export function ApiProvider({ client, children }: { client?: ApiClient; children
   const token = getApiToken();
   const queryClient = useQueryClient();
   const previousToken = useRef(version);
+
   useEffect(() => {
     // A new token can turn earlier 401 failures into successes: refetch everything.
     if (previousToken.current !== version) {
@@ -44,12 +45,15 @@ export function ApiProvider({ client, children }: { client?: ApiClient; children
       client ?? new ApiClient({ baseUrl: import.meta.env.VITE_NEXUS_API_URL ?? "", getToken: () => token }),
     [client, token],
   );
+
   return <ApiContext.Provider value={api}>{children}</ApiContext.Provider>;
 }
 
 export function useApi(): ApiClient {
   const api = useContext(ApiContext);
+
   if (!api) throw new Error("ApiProvider is missing");
+
   return api;
 }
 
@@ -65,11 +69,13 @@ export const keys = {
 
 export function useClusters() {
   const api = useApi();
+
   return useQuery({ queryKey: keys.clusters, queryFn: () => api.clusters() });
 }
 
 export function useClusterStatus(cluster: string | undefined) {
   const api = useApi();
+
   return useQuery({
     queryKey: keys.status(cluster),
     queryFn: () => api.clusterStatus(cluster!),
@@ -80,6 +86,7 @@ export function useClusterStatus(cluster: string | undefined) {
 
 export function useTopics(cluster: string | undefined) {
   const api = useApi();
+
   return useQuery({
     queryKey: keys.topics(cluster),
     queryFn: () => api.topics(cluster),
@@ -90,6 +97,7 @@ export function useTopics(cluster: string | undefined) {
 
 export function useTopic(cluster: string | undefined, name: string) {
   const api = useApi();
+
   return useQuery({
     queryKey: keys.topic(cluster, name),
     queryFn: () => api.topic(name, cluster),
@@ -100,6 +108,7 @@ export function useTopic(cluster: string | undefined, name: string) {
 
 export function useTopicConfigs(cluster: string | undefined, name: string) {
   const api = useApi();
+
   return useQuery({
     queryKey: keys.configs(cluster, name),
     queryFn: () => api.topicConfigs(name, cluster),
@@ -110,6 +119,7 @@ export function useTopicConfigs(cluster: string | undefined, name: string) {
 export function useUpdateTopicConfigs(cluster: string | undefined, name: string) {
   const api = useApi();
   const qc = useQueryClient();
+
   return useMutation({
     mutationFn: (body: TopicConfigOverrideInput) => api.updateTopicConfigs(name, body, cluster),
     onSuccess: (result) => {
@@ -120,6 +130,7 @@ export function useUpdateTopicConfigs(cluster: string | undefined, name: string)
 
 export function useMe() {
   const api = useApi();
+
   return useQuery({ queryKey: ["me"], queryFn: () => api.me(), staleTime: 60_000 });
 }
 
@@ -127,6 +138,7 @@ export function useMe() {
 export function useAbilities() {
   const me = useMe().data;
   const writable = !!me && !me.readOnly;
+
   return {
     me,
     readOnly: me?.readOnly ?? false,
@@ -143,11 +155,13 @@ export function useTopicMutation<TVars, TResult>(
 ) {
   const api = useApi();
   const qc = useQueryClient();
+
   return useMutation({ mutationFn: (vars: TVars) => fn(api, vars), onSuccess: () => invalidate(qc) });
 }
 
 export function useAcls(cluster: string | undefined, enabled: boolean) {
   const api = useApi();
+
   return useQuery({
     queryKey: ["acls", cluster],
     queryFn: () => api.acls(cluster),
@@ -158,11 +172,13 @@ export function useAcls(cluster: string | undefined, enabled: boolean) {
 
 export function useAudit(enabled: boolean) {
   const api = useApi();
+
   return useQuery({ queryKey: ["audit"], queryFn: () => api.audit(200), enabled, refetchInterval: 10_000 });
 }
 
 export function useLagHistory(cluster: string | undefined, group: string | undefined) {
   const api = useApi();
+
   return useQuery({
     queryKey: ["lag-history", cluster, group],
     queryFn: () => api.lagHistory(group!, cluster),
@@ -173,6 +189,7 @@ export function useLagHistory(cluster: string | undefined, group: string | undef
 
 export function useThroughputHistory(cluster: string | undefined, topic: string | undefined) {
   const api = useApi();
+
   return useQuery({
     queryKey: ["throughput-history", cluster, topic],
     queryFn: () => api.throughputHistory(topic!, cluster),
@@ -183,6 +200,7 @@ export function useThroughputHistory(cluster: string | undefined, topic: string 
 
 export function useReassignments(cluster: string | undefined, topic: string) {
   const api = useApi();
+
   return useQuery({
     queryKey: ["reassignments", cluster, topic],
     queryFn: () => api.reassignments(topic, cluster),
@@ -193,6 +211,7 @@ export function useReassignments(cluster: string | undefined, topic: string) {
 
 export function useConsumerGroups(cluster: string | undefined) {
   const api = useApi();
+
   return useQuery({
     queryKey: keys.groups(cluster),
     queryFn: () => api.consumerGroups(cluster),
@@ -203,6 +222,7 @@ export function useConsumerGroups(cluster: string | undefined) {
 
 export function useConsumerGroup(cluster: string | undefined, groupId: string | undefined) {
   const api = useApi();
+
   return useQuery({
     queryKey: keys.group(cluster, groupId ?? ""),
     queryFn: () => api.consumerGroup(groupId!, cluster),

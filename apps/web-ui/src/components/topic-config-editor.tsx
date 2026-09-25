@@ -42,6 +42,7 @@ export function TopicConfigEditor({ topic, configs }: { topic: string; configs: 
       onSuccess: (r) => {
         setResult(r);
         setNeedsConfirm(false);
+
         if (r.applied) setValue("");
       },
       onError: (e) =>

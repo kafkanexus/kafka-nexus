@@ -70,6 +70,7 @@ export class ClusterGateway
       const token =
         typeof presented === "string" ? presented : bearerFrom(socket.handshake.headers.authorization);
       const principal = this.auth.authenticate(token);
+
       if (!principal) return next(new Error("UNAUTHORIZED"));
       socket.data.principal = principal;
       next();
@@ -87,6 +88,7 @@ export class ClusterGateway
     this.on(client, WS_CLIENT_EVENTS.clusterSubscribe, ClusterSubscribeSchema, (p) =>
       this.subscribeCluster(client, p),
     );
+
     for (const ev of [
       WS_CLIENT_EVENTS.topicUnsubscribe,
       WS_CLIENT_EVENTS.lagUnsubscribe,
@@ -117,6 +119,7 @@ export class ClusterGateway
     client.on(event, (raw: unknown, ack?: Ack) => {
       const reply = typeof ack === "function" ? ack : () => undefined;
       const parsed = schema.safeParse(raw);
+
       if (!parsed.success) {
         return reply({
           ok: false,
@@ -139,19 +142,24 @@ export class ClusterGateway
 
   private register(client: Socket, sub: Subscription): string {
     const id = randomUUID();
+
     this.sessions.get(client.id)?.set(id, sub);
+
     return id;
   }
 
   private assertCapacity(client: Socket, kind: "topic" | "other"): void {
     const mine = this.sessions.get(client.id);
+
     if (!mine) throw new NexusError("INTERNAL_ERROR", "Session not found");
+
     if (mine.size >= this.config.maxStreamsPerClient) {
       throw new NexusError(
         "RATE_LIMITED",
         `Too many subscriptions (max ${this.config.maxStreamsPerClient} per client)`,
       );
     }
+
     if (kind === "topic" && this.topicStreams >= this.config.maxStreamsTotal) {
       throw new NexusError("RATE_LIMITED", "Daemon is at its message-stream capacity; try again shortly", {
         retriable: true,
@@ -161,16 +169,20 @@ export class ClusterGateway
 
   private async unsubscribe(client: Socket, subscriptionId: string): Promise<Record<string, unknown>> {
     const sub = this.sessions.get(client.id)?.get(subscriptionId);
+
     if (sub) {
       this.sessions.get(client.id)?.delete(subscriptionId);
       await sub.stop();
     }
+
     return {};
   }
 
   private async closeSession(socketId: string): Promise<void> {
     const subs = this.sessions.get(socketId);
+
     this.sessions.delete(socketId);
+
     if (subs) await Promise.allSettled([...subs.values()].map((s) => s.stop()));
   }
 
@@ -185,6 +197,7 @@ export class ClusterGateway
     const stream = this.clusters
       .consumers(clusterId)
       .tailMessages(p.topic, p.partition, p.limit, { start: p.start });
+
     this.topicStreams++;
     let released = false;
     const release = () => {
@@ -202,6 +215,7 @@ export class ClusterGateway
 
     // Start pumping only after the ack has been sent so clients see the subscriptionId first.
     setImmediate(() => void this.pump(client, subscriptionId, stream, release));
+
     return { subscriptionId };
   }
 
@@ -216,14 +230,17 @@ export class ClusterGateway
     release: () => void,
   ): Promise<void> {
     let reason: TopicEndedEvent["reason"] = "unsubscribed";
+
     try {
       for await (const message of stream) {
         while (client.connected && pendingWrites(client) > WRITE_BUFFER_HIGH_WATER) {
           await new Promise((r) => setTimeout(r, 25));
         }
+
         if (!client.connected) break;
         client.emit(WS_SERVER_EVENTS.topicMessage, { subscriptionId, message } satisfies TopicMessageEvent);
       }
+
       if (stream.endReason === "limit_reached") reason = "limit_reached";
     } catch (err) {
       reason = "error";
@@ -232,6 +249,7 @@ export class ClusterGateway
       await stream.close().catch(() => undefined);
       release();
       this.sessions.get(client.id)?.delete(subscriptionId);
+
       if (client.connected) {
         client.emit(WS_SERVER_EVENTS.topicEnded, {
           subscriptionId,
@@ -260,7 +278,9 @@ export class ClusterGateway
         } satisfies ConsumerLagEvent),
       (error) => client.emit(WS_SERVER_EVENTS.error, { subscriptionId, error } satisfies NexusErrorEvent),
     );
+
     this.sessions.get(client.id)?.set(subscriptionId, { stop });
+
     return { subscriptionId };
   }
 
@@ -278,7 +298,9 @@ export class ClusterGateway
         client.emit(WS_SERVER_EVENTS.clusterStatus, { subscriptionId, status } satisfies ClusterStatusEvent),
       (error) => client.emit(WS_SERVER_EVENTS.error, { subscriptionId, error } satisfies NexusErrorEvent),
     );
+
     this.sessions.get(client.id)?.set(subscriptionId, { stop });
+
     return { subscriptionId };
   }
 }

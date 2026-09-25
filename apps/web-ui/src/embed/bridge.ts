@@ -28,27 +28,33 @@ class BridgeSocket implements SocketLike {
 
   on(event: string, cb: Listener) {
     this.handlers.set(event, [...(this.handlers.get(event) ?? []), cb]);
+
     return this;
   }
 
   emit(event: string, payload?: unknown, ack?: Listener) {
     const id = this.nextId();
+
     if (typeof ack === "function") this.acks.set(id, ack);
     this.post({ type: "ws.emit", id, event, payload });
+
     return this;
   }
 
   connect() {
     this.post({ type: "ws.connect" });
+
     return this;
   }
 
   disconnect() {
     this.post({ type: "ws.disconnect" });
+
     if (this.connected) {
       this.connected = false;
       this.trigger("disconnect", "io client disconnect");
     }
+
     return this;
   }
 
@@ -60,11 +66,14 @@ class BridgeSocket implements SocketLike {
     switch (msg.type) {
       case "ws.event":
         this.trigger(msg.event, msg.payload);
+
         return;
       case "ws.ack": {
         const cb = this.acks.get(msg.id);
+
         this.acks.delete(msg.id);
         cb?.(msg.response);
+
         return;
       }
       case "ws.state":
@@ -78,6 +87,7 @@ class BridgeSocket implements SocketLike {
         } else {
           this.trigger("connect_error", new Error(msg.message ?? "connect_error"));
         }
+
         return;
       default:
         return;
@@ -102,13 +112,17 @@ export function createBridge(api: VsCodeApi, win: Window = window) {
 
   win.addEventListener("message", (event: MessageEvent<HostToWebview>) => {
     const msg = event.data;
+
     if (!msg || typeof msg !== "object" || typeof msg.type !== "string") return;
+
     if (msg.type === "http.result") {
       const p = pendingHttp.get(msg.id);
+
       if (!p) return;
       pendingHttp.delete(msg.id);
       clearTimeout(p.timer);
       const hasBody = msg.status !== 204 && msg.status !== 205 && msg.status !== 304;
+
       p.resolve(
         new Response(hasBody ? JSON.stringify(msg.body ?? null) : null, {
           status: msg.status,
@@ -129,6 +143,7 @@ export function createBridge(api: VsCodeApi, win: Window = window) {
     );
     const method = (init?.method ?? "GET").toUpperCase() as "GET" | "POST" | "PATCH" | "DELETE";
     let body: unknown;
+
     if (typeof init?.body === "string" && init.body.length > 0) {
       try {
         body = JSON.parse(init.body);
@@ -136,12 +151,14 @@ export function createBridge(api: VsCodeApi, win: Window = window) {
         return Promise.reject(new TypeError("Only JSON request bodies are supported"));
       }
     }
+
     return new Promise<Response>((resolve, reject) => {
       const requestId = nextId();
       const timer = setTimeout(() => {
         pendingHttp.delete(requestId);
         reject(new TypeError("Request timed out"));
       }, HTTP_TIMEOUT_MS);
+
       pendingHttp.set(requestId, { resolve, reject, timer });
       api.postMessage({ type: "http", id: requestId, method, path: `${url.pathname}${url.search}`, body });
     });
@@ -155,6 +172,7 @@ export function createBridge(api: VsCodeApi, win: Window = window) {
     ready: () => api.postMessage({ type: "ready" }),
     onTokenChanged: (cb: () => void) => {
       tokenListeners.add(cb);
+
       return () => tokenListeners.delete(cb);
     },
   };

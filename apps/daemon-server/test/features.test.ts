@@ -9,6 +9,7 @@ import { TailJanitor } from "../src/kafka/tail-janitor.service";
 import { collect, emitAck, startDaemon, waitFor, type TestHarness } from "./helpers";
 
 let h: TestHarness;
+
 afterEach(() => h?.close());
 
 const hash = (t: string) => `sha256:${createHash("sha256").update(t).digest("hex")}`;
@@ -23,6 +24,7 @@ const USERS = JSON.stringify([
   { name: "alice", role: "admin", tokenHash: hash(TOKENS.admin) },
 ]);
 const as = (role: keyof typeof TOKENS) => ({ authorization: `Bearer ${TOKENS[role]}` });
+
 type Res = { status: number; body: any };
 const del = (path: string, body: unknown, headers: Record<string, string> = {}): Promise<Res> =>
   fetch(`${h.base}${path}`, {
@@ -58,6 +60,7 @@ describe("roles (viewer / operator / admin)", () => {
 
     const cfg = { configs: { "segment.ms": "600000" } };
     const viewerPatch = await h.patch("/api/topics/orders/configs", cfg, as("viewer"));
+
     expect(viewerPatch.status).toBe(403);
     expect(viewerPatch.body.error).toMatchObject({
       code: "FORBIDDEN",
@@ -94,6 +97,7 @@ describe("roles (viewer / operator / admin)", () => {
     h = await startDaemon({ NEXUS_USERS: USERS }, (c) => c.addTopic("t"));
     await expect(h.connect()).rejects.toThrow(/UNAUTHORIZED/);
     const s = await h.connect({ token: TOKENS.viewer });
+
     expect((await emitAck(s, "topic.subscribe", { topic: "t" })).ok).toBe(true);
   });
 });
@@ -103,6 +107,7 @@ describe("read-only mode", () => {
     h = await startDaemon({ NEXUS_READ_ONLY: "true" }, (c) => c.addTopic("orders"));
     expect((await h.get("/api/topics")).status).toBe(200);
     expect((await h.get("/api/me")).body.data.readOnly).toBe(true);
+
     for (const r of [
       await h.patch("/api/topics/orders/configs", { configs: { "segment.ms": "600000" } }),
       await post("/api/topics/orders/messages", { value: "x" }),
@@ -120,6 +125,7 @@ describe("read-only mode", () => {
 describe("audit log", () => {
   it("records ok / error / denied outcomes without message contents, in memory and on disk", async () => {
     const file = join(mkdtempSync(join(tmpdir(), "nexus-audit-")), "audit.jsonl");
+
     h = await startDaemon({ NEXUS_USERS: USERS, NEXUS_AUDIT_LOG_FILE: file }, (c) => c.addTopic("orders"));
     await post("/api/topics/orders/messages", { key: "k", value: "TOP-SECRET-PAYLOAD" }, as("operator"));
     await post("/api/topics/ghost/messages", { value: "x" }, as("operator")); // error
@@ -129,10 +135,12 @@ describe("audit log", () => {
 
     const list = (await h.get("/api/audit", as("admin"))).body.data as Array<Record<string, any>>;
     const byOutcome = (o: string) => list.filter((e) => e.outcome === o).map((e) => e.action);
+
     expect(byOutcome("ok")).toContain("message.produce");
     expect(byOutcome("error")).toEqual(expect.arrayContaining(["message.produce", "topic.config.update"]));
     expect(byOutcome("denied")).toHaveLength(1);
     const produce = list.find((e) => e.action === "message.produce" && e.outcome === "ok")!;
+
     expect(produce).toMatchObject({
       actor: "omar",
       role: "operator",
@@ -141,12 +149,14 @@ describe("audit log", () => {
       details: { hasKey: true, tombstone: false },
     });
     const cfg = list.find((e) => e.action === "topic.config.update")!;
+
     expect(cfg.details).toMatchObject({
       set: ["retention.ms"],
       code: "DESTRUCTIVE_CHANGE_REQUIRES_CONFIRMATION",
     });
 
     const onDisk = readFileSync(file, "utf8");
+
     expect(onDisk.trim().split("\n").length).toBe(list.length);
     expect(onDisk + JSON.stringify(list)).not.toContain("TOP-SECRET-PAYLOAD");
     expect(statSync(file).mode & 0o077).toBe(0); // owner-only permissions
@@ -161,6 +171,7 @@ describe("topic lifecycle over REST", () => {
       partitions: 2,
       configs: { "retention.ms": "86400000" },
     });
+
     expect(created.status).toBe(201);
     expect(created.body.data).toMatchObject({ name: "events", partitionCount: 2 });
     expect((await post("/api/topics", { name: "events" })).body.error.code).toBe("TOPIC_ALREADY_EXISTS");
@@ -173,6 +184,7 @@ describe("topic lifecycle over REST", () => {
     expect((await post("/api/topics/events/partitions", { totalCount: 4 })).status).toBe(400);
 
     const noConfirm = await del("/api/topics/events", { confirmName: "nope" });
+
     expect(noConfirm.status).toBe(409);
     expect(noConfirm.body.error.code).toBe("DESTRUCTIVE_CHANGE_REQUIRES_CONFIRMATION");
     expect(h.cluster.topics.has("events")).toBe(true);
@@ -190,6 +202,7 @@ describe("topic lifecycle over REST", () => {
       c.addTopic("t", { configs: { "segment.ms": "600000", "max.message.bytes": "2000000" } }),
     );
     const r = await h.patch("/api/topics/t/configs", { reset: ["segment.ms"] });
+
     expect(r.body.data.changes).toEqual([{ key: "segment.ms", from: "600000", to: null }]);
     expect(r.body.data.configs.overrides).toEqual({ "max.message.bytes": "2000000" });
   });
@@ -205,6 +218,7 @@ describe("topic lifecycle over REST", () => {
     const ok = await post("/api/topics/t/reassignments", {
       partitions: [{ partition: 1, replicas: [2, 3] }],
     });
+
     expect(ok.status).toBe(202);
     expect((await h.get("/api/topics/t")).body.data.partitions[1].replicas).toEqual([2, 3]);
     expect(
@@ -220,6 +234,7 @@ describe("producing over REST", () => {
     h = await startDaemon({}, (c) => c.addTopic("orders", { partitions: 2 }));
     const s = await h.connect();
     const got = collect(s, "topic.message");
+
     await emitAck(s, "topic.subscribe", { topic: "orders" });
     await waitFor(() => h.cluster.consumers.size === 1);
     await new Promise((r) => setTimeout(r, 30));
@@ -230,6 +245,7 @@ describe("producing over REST", () => {
       headers: { trace: "abc" },
       partition: 1,
     });
+
     expect(r.status).toBe(201);
     expect(r.body.data).toMatchObject({ topic: "orders", partition: 1, offset: "0" });
     await waitFor(() => got.length === 1);
@@ -267,6 +283,7 @@ describe("ACLs over REST", () => {
     operation: "read",
     permission: "allow",
   };
+
   it("creates, lists with filters, deletes; NOT_SUPPORTED without an authorizer", async () => {
     h = await startDaemon({});
     expect((await post("/api/acls", acl)).status).toBe(201);
@@ -276,6 +293,7 @@ describe("ACLs over REST", () => {
     expect((await del("/api/acls", acl)).body.data).toEqual({ deleted: 1 });
     h.cluster.aclsEnabled = false;
     const r = await h.get("/api/acls");
+
     expect(r.status).toBe(501);
     expect(r.body.error.code).toBe("NOT_SUPPORTED");
   });
@@ -289,16 +307,21 @@ describe("history and Prometheus metrics", () => {
       c.commit("billing", "orders", 0, 0);
     });
     const collector = h.app.get(MetricsCollector);
+
     expect((await h.get("/api/metrics/lag?group=billing")).body.data.points).toEqual([]);
     await collector.collectOnce();
+
     for (let i = 0; i < 20; i++) h.cluster.produce("orders", 0, { value: "x" });
     await new Promise((r) => setTimeout(r, 15));
     await collector.collectOnce();
     const lag = (await h.get("/api/metrics/lag?group=billing")).body.data;
+
     expect(lag.points.map((p: { value: number }) => p.value)).toEqual([0, 20]);
     const thr = (await h.get("/api/metrics/throughput?topic=orders")).body.data;
+
     expect(thr.points).toHaveLength(1);
     expect(thr.points[0].value).toBeGreaterThan(0);
+
     for (let i = 0; i < 30; i++) await collector.collectOnce();
     expect((await h.get("/api/metrics/lag?group=billing")).body.data.points.length).toBeLessThanOrEqual(10);
     expect((await h.get("/api/metrics/lag?group=bad group")).status).toBe(400);
@@ -314,6 +337,7 @@ describe("history and Prometheus metrics", () => {
     });
     await h.app.get(MetricsCollector).collectOnce();
     const snap = h.app.get(MetricsCollector).snapshot("default")!;
+
     expect(Object.keys(snap.groupLag)).toEqual(["real"]);
   });
 
@@ -327,9 +351,11 @@ describe("history and Prometheus metrics", () => {
     expect((await fetch(`${h.base}/metrics`)).status).toBe(401);
     await h.app.get(MetricsCollector).collectOnce();
     const res = await fetch(`${h.base}/metrics`, { headers: as("viewer") });
+
     expect(res.status).toBe(200);
     expect(res.headers.get("content-type")).toMatch(/text\/plain/);
     const text = await res.text();
+
     expect(text).toContain("# TYPE kafka_nexus_up gauge");
     expect(text).toContain('kafka_nexus_cluster_up{cluster="default"} 1');
     expect(text).toContain('kafka_nexus_cluster_brokers{cluster="default"} 1');
@@ -352,13 +378,16 @@ describe("tail group janitor", () => {
         members: [],
         committed: new Map(),
       };
+
       c.groups.set("kafka-nexus-tail-crashed-daemon", { ...empty });
       c.groups.set("orders-consumer", { ...empty });
     });
     const s = await h.connect();
+
     await emitAck(s, "topic.subscribe", { topic: "t" });
     await waitFor(() => h.cluster.consumers.size === 1);
     const liveGroup = [...h.cluster.consumers][0]!.groupId;
+
     h.cluster.groups.set(liveGroup, {
       state: "Empty",
       protocolType: "consumer",

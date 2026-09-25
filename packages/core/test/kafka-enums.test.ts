@@ -31,6 +31,7 @@ describe("published entry points load in real Node (not just under a bundler/Vit
       "-e",
       'const c = await import("./dist/index.js"); const t = await import("./dist/testing.js"); console.log(typeof c.KafkaClientManager, typeof c.AdminService, typeof c.toNexusError, typeof t.FakeKafkaCluster)',
     ]);
+
     expect(out).toBe("function function function function");
   });
 
@@ -39,6 +40,7 @@ describe("published entry points load in real Node (not just under a bundler/Vit
       "-e",
       'const c = require("./dist/index.cjs"); const t = require("./dist/testing.cjs"); console.log(typeof c.KafkaClientManager, typeof c.ProducerService, typeof t.FakeKafkaCluster)',
     ]);
+
     expect(out).toBe("function function function");
   });
 

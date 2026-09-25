@@ -41,11 +41,14 @@ export function ClusterProvider({ children }: { children: ReactNode }) {
     () => ({ clusters, clusterId, setClusterId, isLoading: query.isLoading, error: query.error }),
     [clusters, clusterId, setClusterId, query.isLoading, query.error],
   );
+
   return <ClusterContext.Provider value={value}>{children}</ClusterContext.Provider>;
 }
 
 export function useCluster(): ClusterContextValue {
   const v = useContext(ClusterContext);
+
   if (!v) throw new Error("ClusterProvider is missing");
+
   return v;
 }
