@@ -1,7 +1,7 @@
 import { Inject, Injectable, type CanActivate, type ExecutionContext } from "@nestjs/common";
 import { Reflector } from "@nestjs/core";
 import type { Request } from "express";
-import { hasRole, type Role } from "@kafka-nexus/shared-dto";
+import { hasRole, Role, AuditOutcome } from "@kafka-nexus/shared-dto";
 import { NexusError } from "@kafka-nexus/core";
 import { AuditService } from "../audit/audit.service";
 import { IS_PUBLIC, REQUIRED_ROLE, bearerFrom } from "../common/auth";
@@ -28,16 +28,17 @@ export class AuthGuard implements CanActivate {
     const principal = this.auth.authenticate(bearerFrom(req.headers.authorization));
 
     if (isPublic) {
-      req.principal = principal ?? { name: "anonymous", role: "viewer" };
+      req.principal = principal ?? { name: "anonymous", role: Role.viewer };
 
       return true;
     }
 
     if (!principal) throw new NexusError("UNAUTHORIZED", "Missing or invalid bearer token");
+
     req.principal = principal;
 
     const required: Role =
-      this.reflector.getAllAndOverride<Role | undefined>(REQUIRED_ROLE, targets) ?? "viewer";
+      this.reflector.getAllAndOverride<Role | undefined>(REQUIRED_ROLE, targets) ?? Role.viewer;
 
     if (!hasRole(principal.role, required)) {
       this.deny(req, principal, "insufficient role", required);
@@ -47,7 +48,7 @@ export class AuthGuard implements CanActivate {
       });
     }
 
-    if (required !== "viewer" && this.auth.readOnly) {
+    if (required !== Role.viewer && this.auth.readOnly) {
       this.deny(req, principal, "read-only mode", required);
 
       throw new NexusError("READ_ONLY", "The daemon is running in read-only mode; changes are disabled");
@@ -63,7 +64,7 @@ export class AuthGuard implements CanActivate {
       action: `${req.method} ${req.path}`,
       cluster: null,
       target: null,
-      outcome: "denied",
+      outcome: AuditOutcome.denied,
       details: { reason, required },
     });
   }

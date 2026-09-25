@@ -14,6 +14,7 @@ export function TopicsPage() {
   const [creating, setCreating] = useState(false);
   const [filter, setFilter] = useState("");
   const [showInternal, setShowInternal] = useState(false);
+
   const rows = useMemo(
     () =>
       (query.data ?? []).filter(

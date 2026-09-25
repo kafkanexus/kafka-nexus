@@ -25,6 +25,7 @@ export function createOAuthTokenProvider(
     const body = new URLSearchParams({ grant_type: "client_credentials" });
 
     if (cfg.scope) body.set("scope", cfg.scope);
+
     let res: Response;
 
     try {
@@ -50,6 +51,7 @@ export function createOAuthTokenProvider(
         details: { status: res.status },
       });
     }
+
     const json = (await res.json().catch(() => null)) as {
       access_token?: unknown;
       expires_in?: unknown;
@@ -58,6 +60,7 @@ export function createOAuthTokenProvider(
     if (!json || typeof json.access_token !== "string" || json.access_token.length === 0) {
       throw new NexusError("AUTHENTICATION_FAILED", "OAuth token endpoint returned no access_token");
     }
+
     const ttlSeconds = typeof json.expires_in === "number" && json.expires_in > 0 ? json.expires_in : 300;
 
     return { value: json.access_token, expiresAt: now() + ttlSeconds * 1000 };
@@ -65,6 +68,7 @@ export function createOAuthTokenProvider(
 
   return async () => {
     if (cached && now() < cached.expiresAt - SAFETY_MARGIN_MS) return { value: cached.value };
+
     inflight ??= fetchToken()
       .then((t) => (cached = t))
       .finally(() => {

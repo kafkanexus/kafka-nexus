@@ -20,6 +20,7 @@ HTMLElement.prototype.getBoundingClientRect = function () {
     toJSON: () => ({}),
   };
 };
+
 globalThis.ResizeObserver ??= class {
   observe() {}
   unobserve() {}

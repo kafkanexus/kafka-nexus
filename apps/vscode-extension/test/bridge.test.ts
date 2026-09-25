@@ -46,6 +46,7 @@ function setup(opts: { token?: string; fetchImpl?: typeof fetch; runCommand?: ()
   const posted: HostToWebview[] = [];
   const sockets: Array<{ url: string; opts: Record<string, any>; socket: FakeSocket }> = [];
   let token = "token" in opts ? opts.token : TOKEN;
+
   const bridge = new WebviewBridge({
     baseUrl: "http://daemon.local:4000/ignored",
     getToken: () => token,
@@ -64,6 +65,7 @@ function setup(opts: { token?: string; fetchImpl?: typeof fetch; runCommand?: ()
 
   return { bridge, posted, sockets, setToken: (t: string | undefined) => (token = t) };
 }
+
 const jsonResponse = (status: number, body: unknown) => new Response(JSON.stringify(body), { status });
 
 describe("WebviewBridge: protocol hygiene", () => {
@@ -84,6 +86,7 @@ describe("WebviewBridge: protocol hygiene", () => {
     ]) {
       await bridge.handleMessage(bad);
     }
+
     expect(fetchImpl).not.toHaveBeenCalled();
     expect(sockets).toHaveLength(0);
     expect(posted).toHaveLength(0);
@@ -140,6 +143,7 @@ describe("WebviewBridge: HTTP", () => {
 
   it("maps network failures, redirects, non-JSON bodies and oversized requests to safe results", async () => {
     let mode = "down";
+
     const fetchImpl = (async () => {
       if (mode === "down") throw new Error("connect ECONNREFUSED 10.0.0.5:4000");
 
@@ -148,6 +152,7 @@ describe("WebviewBridge: HTTP", () => {
 
       return new Response("<html>bad gateway</html>", { status: 502 });
     }) as unknown as typeof fetch;
+
     const { bridge, posted } = setup({ fetchImpl });
 
     await bridge.handleMessage({ type: "http", id: 1, method: "GET", path: "/api/topics" });
@@ -321,9 +326,11 @@ describe("WebviewBridge: commands and lifecycle", () => {
 
   it("a disposal during an in-flight request drops the reply", async () => {
     let release!: () => void;
+
     const fetchImpl = vi.fn(
       () => new Promise<Response>((r) => (release = () => r(jsonResponse(200, { data: 1 })))),
     );
+
     const { bridge, posted } = setup({ fetchImpl: fetchImpl as never });
     const pending = bridge.handleMessage({ type: "http", id: 1, method: "GET", path: "/api/health" });
 

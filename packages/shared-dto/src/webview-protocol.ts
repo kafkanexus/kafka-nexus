@@ -50,6 +50,8 @@ export type WebviewToHost = z.infer<typeof WebviewToHostSchema>;
 
 export const WsStateSchema = z.enum(["connect", "disconnect", "connect_error"]);
 
+export const WsState = WsStateSchema.enum;
+
 export type HostToWebview =
   | { type: "http.result"; id: number; status: number; body: unknown }
   | { type: "ws.ack"; id: number; response: unknown }

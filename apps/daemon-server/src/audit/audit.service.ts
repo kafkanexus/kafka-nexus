@@ -32,6 +32,7 @@ export class AuditService {
 
     if (this.ring.length > this.config.auditMemoryEntries)
       this.ring.splice(0, this.ring.length - this.config.auditMemoryEntries);
+
     this.logger.log(
       `${entry.outcome} ${entry.action} actor=${entry.actor} role=${entry.role} cluster=${entry.cluster ?? "-"} target=${entry.target ?? "-"}`,
     );

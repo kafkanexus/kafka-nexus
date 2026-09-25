@@ -62,6 +62,15 @@ export default tseslint.config(
         { blankLine: "any", prev: "directive", next: "directive" },
         { blankLine: "always", prev: "import", next: "*" },
         { blankLine: "any", prev: "import", next: "import" },
+        // Later entries win: multi-line declarations get air even next to other declarations.
+        { blankLine: "always", prev: "*", next: ["multiline-const", "multiline-let"] },
+        { blankLine: "always", prev: ["multiline-const", "multiline-let"], next: "*" },
+        // Anything that ends in `}` or is a single-line control statement (`if (x) break;`) is followed by a blank line.
+        {
+          blankLine: "always",
+          prev: ["block-like", "if", "for", "while", "do", "switch", "try", "function", "class"],
+          next: "*",
+        },
       ],
     },
   },

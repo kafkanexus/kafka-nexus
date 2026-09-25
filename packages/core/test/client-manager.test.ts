@@ -108,7 +108,9 @@ describe("KafkaClientManager", () => {
       sasl: { mechanism: "scram-sha-256", username: "u", password: "p" },
       ssl: { rejectUnauthorized: false, ca: ["PEM"] },
     });
+
     const logs: unknown[] = [];
+
     const k = buildKafkaConfig(cfg, {
       debug() {},
       info() {},
@@ -118,6 +120,7 @@ describe("KafkaClientManager", () => {
 
     expect(k.ssl).toMatchObject({ rejectUnauthorized: false, ca: ["PEM"] });
     expect(k.sasl).toMatchObject({ mechanism: "scram-sha-256" });
+
     const write = (k.logCreator as any)(1)({
       namespace: "Connection",
       level: 1,

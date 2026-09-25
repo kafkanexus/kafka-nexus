@@ -5,6 +5,7 @@ import {
   NexusErrorEventSchema,
   TopicEndedEventSchema,
   TopicMessageEventSchema,
+  LinkStatus,
   WS_CLIENT_EVENTS as C,
   WS_NAMESPACE,
   WS_SERVER_EVENTS as S,
@@ -18,8 +19,6 @@ import {
   type TopicSubscribeInput,
   type WsAck,
 } from "@kafka-nexus/shared-dto";
-
-export type LinkStatus = "connecting" | "connected" | "reconnecting" | "disconnected";
 
 export interface RealtimeState {
   status: LinkStatus;
@@ -76,7 +75,7 @@ interface Entry {
  */
 export class RealtimeClient {
   private readonly socket: SocketLike;
-  private state: RealtimeState = { status: "connecting", connectionEpoch: 0 };
+  private state: RealtimeState = { status: LinkStatus.connecting, connectionEpoch: 0 };
   private readonly listeners = new Set<() => void>();
   private readonly entries = new Set<Entry>();
   private started = false;
@@ -85,6 +84,7 @@ export class RealtimeClient {
     const factory =
       opts.socketFactory ??
       ((url: string, o: Record<string, unknown>) => io(url, o as never) as unknown as SocketLike);
+
     const origin = opts.url ?? (typeof window !== "undefined" ? window.location.origin : "");
 
     this.socket = factory(`${origin}${WS_NAMESPACE}`, {
@@ -98,7 +98,7 @@ export class RealtimeClient {
 
     this.socket.on("connect", () => {
       this.setState({
-        status: "connected",
+        status: LinkStatus.connected,
         error: undefined,
         connectionEpoch: this.state.connectionEpoch + 1,
       });
@@ -107,20 +107,23 @@ export class RealtimeClient {
     });
     this.socket.on("disconnect", (reason: string) => {
       for (const e of this.entries) e.serverId = undefined;
-      this.setState({ status: reason === "io client disconnect" ? "disconnected" : "reconnecting" });
+
+      this.setState({
+        status: reason === "io client disconnect" ? LinkStatus.disconnected : LinkStatus.reconnecting,
+      });
     });
     this.socket.on("connect_error", (err: Error) => {
       const unauthorized = err?.message === "UNAUTHORIZED";
 
       this.setState({
-        status: unauthorized ? "disconnected" : "reconnecting",
+        status: unauthorized ? LinkStatus.disconnected : LinkStatus.reconnecting,
         error: unauthorized ? "Unauthorized: check the API token" : "Cannot reach daemon",
       });
 
       // The server rejected our credentials; retrying with the same token can't succeed.
       if (unauthorized) this.socket.disconnect();
     });
-    this.socket.io.on("reconnect_attempt", () => this.setState({ status: "reconnecting" }));
+    this.socket.io.on("reconnect_attempt", () => this.setState({ status: LinkStatus.reconnecting }));
 
     this.socket.on(S.topicMessage, (raw: unknown) =>
       this.route(
@@ -133,6 +136,7 @@ export class RealtimeClient {
       const p = TopicEndedEventSchema.safeParse(raw);
 
       if (!p.success) return;
+
       const e = this.find(p.data.subscriptionId);
 
       if (e?.kind === "topic") {
@@ -158,6 +162,7 @@ export class RealtimeClient {
       const p = NexusErrorEventSchema.safeParse(raw);
 
       if (!p.success) return;
+
       const e = p.data.subscriptionId ? this.find(p.data.subscriptionId) : undefined;
 
       e?.onError?.(p.data.error);
@@ -181,8 +186,9 @@ export class RealtimeClient {
 
   connect(): void {
     if (this.started) return;
+
     this.started = true;
-    this.setState({ status: "connecting" });
+    this.setState({ status: LinkStatus.connecting });
     this.socket.connect();
   }
 
@@ -192,8 +198,9 @@ export class RealtimeClient {
    */
   reconnect(): void {
     if (!this.started) return;
+
     this.socket.disconnect();
-    this.setState({ status: "connecting", error: undefined });
+    this.setState({ status: LinkStatus.connecting, error: undefined });
     this.socket.connect();
   }
 
@@ -201,13 +208,14 @@ export class RealtimeClient {
     this.started = false;
     this.entries.clear();
     this.socket.disconnect();
-    this.setState({ status: "disconnected" });
+    this.setState({ status: LinkStatus.disconnected });
   }
 
   // ---- subscriptions ----------------------------------------------------------------------------
 
   subscribeTopic(params: TopicSubscribeInput, h: TopicHandlers): () => void {
     let live: TopicSubscribeInput = params;
+
     const entry: Entry & { ended?: (e: TopicEndedEvent) => void } = {
       kind: "topic",
       event: C.topicSubscribe,
@@ -313,6 +321,7 @@ export class RealtimeClient {
     payload: (d: T) => unknown,
   ): void {
     if (!parsed.success) return; // malformed server event: drop, never crash the UI
+
     this.find(id(parsed.data))?.dispatch(payload(parsed.data));
   }
 }

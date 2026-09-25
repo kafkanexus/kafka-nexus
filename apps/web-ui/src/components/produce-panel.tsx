@@ -13,9 +13,11 @@ export function parseHeaders(text: string): { headers: Record<string, string>; e
     const line = raw.trim();
 
     if (!line) continue;
+
     const idx = line.indexOf(":");
 
     if (idx < 1) return { headers, error: `Header line ${i + 1} must look like "name: value"` };
+
     headers[line.slice(0, idx).trim()] = line.slice(idx + 1).trim();
   }
 
@@ -23,6 +25,7 @@ export function parseHeaders(text: string): { headers: Record<string, string>; e
 }
 
 const looksLikeJson = (v: string) => /^\s*[{[]/.test(v);
+
 const validJson = (v: string) => {
   try {
     JSON.parse(v);
@@ -57,6 +60,7 @@ export function ProducePanel({ topic, partitions }: { topic: string; partitions:
     const h = parseHeaders(headersText);
 
     if (h.error) return setFormError(h.error);
+
     setFormError(undefined);
     mutation.mutate(
       {

@@ -129,6 +129,7 @@ describe("shared admin client health", () => {
 
     for await (const m of consumers.tailMessages("live", 0, 1, { start: { type: "earliest" } }))
       got.push(m.value?.data);
+
     expect(got).toEqual(["v"]);
   });
 });
@@ -258,6 +259,7 @@ describe("AdminService consumer groups", () => {
     for (let i = 0; i < 10; i++) cluster.produce("t", 0, { value: String(i) });
 
     for (let i = 0; i < 4; i++) cluster.produce("t", 1, { value: String(i) });
+
     cluster.addGroup("g1", {
       members: [{ memberId: "m1", clientId: "app", clientHost: "/10.0.0.1", assignment: { t: [1, 0] } }],
     });
@@ -286,6 +288,7 @@ describe("AdminService consumer groups", () => {
     for (let i = 0; i < 6; i++) cluster.produce("t", 0, { value: "a" });
 
     for (let i = 0; i < 5; i++) cluster.produce("t", 1, { value: "b" });
+
     cluster.addGroup("g", {
       members: [{ memberId: "m", clientId: "c", clientHost: "/h", assignment: { t: [0, 1] } }],
     });

@@ -1,6 +1,7 @@
 import { Inject, Injectable, Logger, type OnApplicationShutdown } from "@nestjs/common";
 import { isNexusError, toNexusError, type KafkaClientManager } from "@kafka-nexus/core";
 import type { ApiErrorBody, ClusterStatus, ConsumerGroupLag, HealthResponse } from "@kafka-nexus/shared-dto";
+import { ConnectionState, HealthStatus } from "@kafka-nexus/shared-dto";
 import { ClusterService } from "../cluster/cluster.service";
 import { KAFKA_MANAGER } from "../kafka/kafka.module";
 
@@ -32,6 +33,7 @@ export class MetricsService implements OnApplicationShutdown {
     this.statusCache.set(clusterId, slot);
 
     if (slot.value && Date.now() - slot.at < STATUS_TTL_MS) return Promise.resolve(slot.value);
+
     slot.inflight ??= this.manager
       .checkHealth(clusterId)
       .then((value) => {
@@ -54,11 +56,16 @@ export class MetricsService implements OnApplicationShutdown {
   async health(): Promise<HealthResponse> {
     const list = this.clusters.list();
     const statuses = await Promise.all(list.map((c) => this.getClusterStatus(c.id)));
-    const up = statuses.filter((s) => s.state !== "unavailable").length;
-    const healthy = statuses.filter((s) => s.state === "connected").length;
+    const up = statuses.filter((s) => s.state !== ConnectionState.unavailable).length;
+    const healthy = statuses.filter((s) => s.state === ConnectionState.connected).length;
 
     return {
-      status: statuses.length > 0 && healthy === statuses.length ? "ok" : up > 0 ? "degraded" : "down",
+      status:
+        statuses.length > 0 && healthy === statuses.length
+          ? HealthStatus.ok
+          : up > 0
+            ? HealthStatus.degraded
+            : HealthStatus.down,
       version: DAEMON_VERSION,
       uptimeSeconds: Math.round((Date.now() - this.startedAt) / 1000),
       clusters: statuses.map((s) => ({ id: s.clusterId, state: s.state })),
@@ -77,6 +84,7 @@ export class MetricsService implements OnApplicationShutdown {
   ): () => void {
     let stopped = false;
     let timer: NodeJS.Timeout | undefined;
+
     const tick = async () => {
       try {
         const v = await fn();
@@ -94,10 +102,12 @@ export class MetricsService implements OnApplicationShutdown {
     };
 
     void tick();
+
     const stop = () => {
       stopped = true;
 
       if (timer) clearTimeout(timer);
+
       this.stops.delete(stop);
     };
 

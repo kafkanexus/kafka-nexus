@@ -21,20 +21,24 @@ describe("toNexusError", () => {
 
   it("looks inside KafkaJSAggregateError (createTopics) for the real protocol error", () => {
     const inner = kerr("KafkaJSCreateTopicError", { type: "TOPIC_AUTHORIZATION_FAILED", topic: "t" });
+
     const agg = Object.assign(new Error("Topic creation errors"), {
       name: "KafkaJSAggregateError",
       errors: [inner],
     });
+
     const e = toNexusError(agg, { topic: "t" });
 
     expect(e.code).toBe("AUTHORIZATION_FAILED");
     expect(e.details).toMatchObject({ kafkaType: "TOPIC_AUTHORIZATION_FAILED" });
+
     const invalidRf = Object.assign(new Error("Topic creation errors"), {
       name: "KafkaJSAggregateError",
       errors: [kerr("KafkaJSCreateTopicError", { type: "INVALID_REPLICATION_FACTOR" })],
     });
 
     expect(toNexusError(invalidRf).code).toBe("INVALID_CONFIGURATION");
+
     const exists = Object.assign(new Error("x"), {
       name: "KafkaJSAggregateError",
       errors: [kerr("KafkaJSCreateTopicError", { type: "TOPIC_ALREADY_EXISTS" })],
@@ -50,6 +54,7 @@ describe("toNexusError", () => {
     });
 
     expect(toNexusError(wrapped).code).toBe("BROKER_UNAVAILABLE");
+
     const e = toNexusError(kerr("KafkaJSProtocolError", { type: "TOPIC_AUTHORIZATION_FAILED" }), {
       topic: "t",
     });
@@ -84,6 +89,7 @@ describe("SchemaRegistryClient", () => {
 
   it("lists subjects with basic auth and without URL credentials", async () => {
     let seen: { url: string; auth?: string } | undefined;
+
     const c = mk((async (url: string, init: RequestInit) => {
       seen = { url, auth: (init.headers as Record<string, string>).authorization };
 
@@ -106,6 +112,7 @@ describe("SchemaRegistryClient", () => {
       code: "SCHEMA_REGISTRY_ERROR",
       message: expect.stringContaining("404"),
     });
+
     const net = mk((async () => {
       throw new TypeError("fetch failed");
     }) as unknown as typeof fetch);

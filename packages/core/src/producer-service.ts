@@ -41,6 +41,7 @@ export class ProducerService {
 
   private async client(): Promise<Producer> {
     if (this.producer) return this.producer;
+
     this.connecting ??= (async () => {
       const p = this.manager
         .getKafka(this.clusterId)
@@ -53,6 +54,7 @@ export class ProducerService {
 
         throw err;
       }
+
       this.producer = p;
 
       return p;
@@ -71,6 +73,7 @@ export class ProducerService {
     const t = TopicNameSchema.safeParse(topic);
 
     if (!t.success) throw new NexusError("INVALID_TOPIC", "Invalid topic name");
+
     const parsed = ProduceRequestSchema.safeParse(input);
 
     if (!parsed.success) {
@@ -78,7 +81,9 @@ export class ProducerService {
         details: { issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) },
       });
     }
+
     const req = parsed.data;
+
     const bytes = (v: string | null | undefined): Buffer | null => {
       if (v === null || v === undefined) return null;
 
@@ -92,11 +97,14 @@ export class ProducerService {
 
       return Buffer.from(v, "utf8");
     };
+
     const key = bytes(req.key);
     const value = bytes(req.value);
+
     const headers = Object.fromEntries(
       Object.entries(req.headers).map(([k, v]) => [k, Buffer.from(v, "utf8")]),
     );
+
     const size =
       (key?.length ?? 0) +
       (value?.length ?? 0) +
@@ -118,6 +126,7 @@ export class ProducerService {
     for (let attempt = 0; attempt < 4; attempt++) {
       try {
         const producer = await this.client();
+
         const [meta] = await producer.send({
           topic: t.data,
           acks: -1,
@@ -141,10 +150,12 @@ export class ProducerService {
         if (isNexusError(err)) throw err;
 
         if (!isStaleMetadata(err) || attempt === 3) break;
+
         await this.disconnect();
         await new Promise((r) => setTimeout(r, this.manager.settleDelayMs));
       }
     }
+
     const ne = toNexusError(lastError, {
       context: `producing to ${t.data}`,
       topic: t.data,

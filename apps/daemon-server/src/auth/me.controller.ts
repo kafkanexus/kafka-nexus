@@ -1,5 +1,6 @@
 import { Controller, Get, Inject, Req } from "@nestjs/common";
 import type { AuditEntry, Me } from "@kafka-nexus/shared-dto";
+import { Role } from "@kafka-nexus/shared-dto";
 import { Query } from "@nestjs/common";
 import { z } from "zod";
 import { AuditService } from "../audit/audit.service";
@@ -20,10 +21,10 @@ export class MeController {
   /** Who am I, and what am I allowed to do? (Used by the UI to hide controls the caller can't use.) */
   @Get("me")
   me(@Req() req: AuthedRequest): Me {
-    return this.auth.me(req.principal ?? { name: "anonymous", role: "viewer" });
+    return this.auth.me(req.principal ?? { name: "anonymous", role: Role.viewer });
   }
 
-  @Requires("admin")
+  @Requires(Role.admin)
   @Get("audit")
   list(@Query(new ZodPipe(LimitSchema)) q: { limit: number }): AuditEntry[] {
     return this.audit.list(q.limit);

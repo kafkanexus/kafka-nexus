@@ -103,6 +103,7 @@ test("the real dashboard renders inside the webview sandbox and streams live dat
     await list.getByText("live-in-vscode").click();
     await page.screenshot({ path: join(REPO, "docs/images/vscode-messages-dark.png") });
   }
+
   expect((await tailGroups()).length).toBeGreaterThan(0);
 
   // Closing the panel disposes the bridge, which must stop the server-side consumer.
@@ -113,6 +114,7 @@ test("the real dashboard renders inside the webview sandbox and streams live dat
 
 test("the webview is never handed the API token", async ({ page }) => {
   const sent: string[] = [];
+
   const bridge = new WebviewBridge({
     baseUrl: daemon.url,
     getToken: () => TOKEN,
@@ -135,6 +137,7 @@ test("the webview is never handed the API token", async ({ page }) => {
 
 test("the webview follows VS Code's theme (independent of the OS colour scheme)", async ({ page }) => {
   await page.emulateMedia({ colorScheme: "light" }); // OS says light...
+
   const bridge = new WebviewBridge({
     baseUrl: daemon.url,
     getToken: () => TOKEN,

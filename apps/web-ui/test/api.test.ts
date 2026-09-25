@@ -3,6 +3,7 @@ import { ApiClient, ApiError } from "../src/lib/api";
 
 const json = (status: number, body: unknown) =>
   new Response(JSON.stringify(body), { status, headers: { "content-type": "application/json" } });
+
 const topic = {
   name: "t",
   isInternal: false,
@@ -32,6 +33,7 @@ describe("ApiClient", () => {
           error: { code: "DESTRUCTIVE_CHANGE_REQUIRES_CONFIRMATION", message: "confirm", retriable: false },
         })) as never,
     });
+
     const err = await api.updateTopicConfigs("t", { configs: { "retention.ms": "1" } }).catch((e) => e);
 
     expect(err).toBeInstanceOf(ApiError);
@@ -50,6 +52,7 @@ describe("ApiClient", () => {
     const weird = new ApiClient({ fetchImpl: (async () => json(200, { data: { unexpected: 1 } })) as never });
 
     await expect(weird.topics()).rejects.toMatchObject({ body: { code: "INTERNAL_ERROR" } });
+
     const html = new ApiClient({
       fetchImpl: (async () => new Response("<html>502</html>", { status: 502 })) as never,
     });
@@ -64,6 +67,7 @@ describe("ApiClient", () => {
     const fetchImpl = vi.fn(async () =>
       json(200, { data: { topic: "t", applied: false, dryRun: true, changes: [] } }),
     );
+
     const api = new ApiClient({ fetchImpl: fetchImpl as never });
 
     await api.updateTopicConfigs("t", { configs: { "retention.ms": "1000000" }, dryRun: true });

@@ -46,6 +46,7 @@ describe("resetting topic overrides", () => {
 describe("topic lifecycle", () => {
   it("creates topics with partitions and configs; duplicates and bad replication fail clearly", async () => {
     const { cluster, admin } = setup();
+
     const t = await admin.createTopic({
       name: "orders",
       partitions: 3,
@@ -227,6 +228,7 @@ describe("ProducerService", () => {
     const { cluster, manager } = setup();
 
     cluster.addTopic("t", { partitions: 2 });
+
     const r = await manager
       .producer("c1")
       .produce("t", { key: "k", value: '{"a":1}', headers: { trace: "abc" }, partition: 1 });
@@ -333,6 +335,7 @@ describe("SASL configuration", () => {
 
     expect(oauth.sasl).toMatchObject({ mechanism: "oauthbearer" });
     expect(typeof (oauth.sasl as { oauthBearerProvider: unknown }).oauthBearerProvider).toBe("function");
+
     const aws = buildKafkaConfig(
       ClusterConfigSchema.parse({
         ...base,
@@ -354,6 +357,7 @@ describe("SASL configuration", () => {
       secretAccessKey: "SK",
       sessionToken: "ST",
     });
+
     const scram = buildKafkaConfig(
       ClusterConfigSchema.parse({
         ...base,
@@ -367,6 +371,7 @@ describe("SASL configuration", () => {
   it("never exposes oauth/aws secrets publicly or in scrubbed errors", async () => {
     const cluster = new FakeKafkaCluster();
     const manager = new KafkaClientManager({ kafkaFactory: () => cluster.kafka() });
+
     const pub = manager.registerCluster({
       ...base,
       id: "o",
@@ -410,6 +415,7 @@ describe("SASL configuration", () => {
 describe("decoded payloads in tails (with registry)", () => {
   it("attaches decoded JSON for registry-framed values", async () => {
     const avro = (await import("avsc")).default;
+
     const type = avro.Type.forSchema({
       type: "record",
       name: "Order",

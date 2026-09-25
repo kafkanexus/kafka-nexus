@@ -15,6 +15,7 @@ function registry(
   schemas: Record<number, { schema: string; schemaType?: string; references?: unknown[] } | number>,
 ) {
   const calls: string[] = [];
+
   const fetchImpl = (async (url: string) => {
     calls.push(url);
     const id = Number(String(url).split("/").pop());
@@ -70,6 +71,7 @@ describe("SchemaDecoder", () => {
 
     it("decodes the first message using the [0] shorthand index header", async () => {
       const { client } = registry({ 3: { schema: proto, schemaType: "PROTOBUF" } });
+
       const r = await new SchemaDecoder(client).decode(
         frame(3, enc(Order, { id: "o-1", total: 1234567890123, status: 1 }), [0]),
       );
@@ -93,6 +95,7 @@ describe("SchemaDecoder", () => {
       4: { schema: "{}", references: [{ name: "x" }] },
       5: 500,
     });
+
     const d = new SchemaDecoder(client);
 
     expect(await d.decode(Buffer.from("plain text"))).toBeUndefined();
@@ -125,6 +128,7 @@ describe("SchemaDecoder", () => {
 describe("OAuth token provider", () => {
   const ok = (token: string, expires = 3600) =>
     new Response(JSON.stringify({ access_token: token, expires_in: expires }), { status: 200 });
+
   const cfg = {
     tokenEndpoint: "https://idp/token",
     clientId: "cid",
@@ -162,9 +166,11 @@ describe("OAuth token provider", () => {
     const bad = createOAuthTokenProvider(cfg, (async () => new Response("no", { status: 401 })) as never);
 
     await expect(bad()).rejects.toMatchObject({ code: "AUTHENTICATION_FAILED" });
+
     const down = createOAuthTokenProvider(cfg, (async () => {
       throw new Error("connect ECONNREFUSED sec ret");
     }) as never);
+
     const err = await down().catch((e) => e);
 
     expect(err.code).toBe("AUTHENTICATION_FAILED");

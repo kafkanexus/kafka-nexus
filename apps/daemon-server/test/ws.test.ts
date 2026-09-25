@@ -5,6 +5,7 @@ import { KAFKA_MANAGER } from "../src/kafka/kafka.module";
 import type { KafkaClientManager } from "@kafka-nexus/core";
 
 let h: TestHarness;
+
 const activeStreams = () =>
   (h.app.get(KAFKA_MANAGER) as KafkaClientManager).consumers("default").activeStreams;
 
@@ -36,6 +37,7 @@ describe("ClusterGateway", () => {
     const s = await h.connect();
     const ended = collect(s, S.topicEnded);
     const messages = collect(s, S.topicMessage);
+
     const ack = await emitAck(s, C.topicSubscribe, {
       topic: "orders",
       partition: 0,
@@ -44,6 +46,7 @@ describe("ClusterGateway", () => {
     });
 
     for (let i = 0; i < 3; i++) h.cluster.produce("orders", 0, { value: String(i) });
+
     await waitFor(() => ended.length === 1);
     expect(messages.map((m) => m.message.offset)).toEqual(["0", "1"]);
     expect(ended[0]).toEqual({ subscriptionId: ack.subscriptionId, reason: "limit_reached", delivered: 2 });

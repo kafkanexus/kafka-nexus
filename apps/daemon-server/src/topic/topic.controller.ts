@@ -20,6 +20,8 @@ import {
   type TopicConfigs,
   type TopicConfigUpdateResult,
   type TopicMetadata,
+  Role,
+  HTTP_STATUS,
 } from "@kafka-nexus/shared-dto";
 import { Audited } from "../audit/audit.decorator";
 import { Requires } from "../common/auth";
@@ -39,7 +41,7 @@ export class TopicController {
     return this.topics.list(q.cluster);
   }
 
-  @Requires("admin")
+  @Requires(Role.admin)
   @Audited("topic.create", (r) => ({
     target: String(body(r.body).name),
     details: {
@@ -69,7 +71,7 @@ export class TopicController {
     return this.topics.get(name, q.cluster);
   }
 
-  @Requires("admin")
+  @Requires(Role.admin)
   @Audited("topic.delete", (r) => ({ target: r.params.name }))
   @Delete("topics/:name")
   async delete(
@@ -90,7 +92,7 @@ export class TopicController {
     return this.topics.configs(name, q.cluster);
   }
 
-  @Requires("operator")
+  @Requires(Role.operator)
   @Audited("topic.config.update", (r) => ({
     target: r.params.name,
     details: {
@@ -109,7 +111,7 @@ export class TopicController {
     return this.topics.updateConfigs(name, b, q.cluster);
   }
 
-  @Requires("admin")
+  @Requires(Role.admin)
   @Audited("topic.partitions.increase", (r) => ({
     target: r.params.name,
     details: { totalCount: body(r.body).totalCount },
@@ -131,13 +133,13 @@ export class TopicController {
     return this.topics.reassignments(name, q.cluster);
   }
 
-  @Requires("admin")
+  @Requires(Role.admin)
   @Audited("topic.reassign", (r) => ({
     target: r.params.name,
     details: { partitions: ((body(r.body).partitions as unknown[]) ?? []).length },
   }))
   @Post("topics/:name/reassignments")
-  @HttpCode(202)
+  @HttpCode(HTTP_STATUS.ACCEPTED)
   async reassign(
     @Param("name", topicName()) name: string,
     @Body(new ZodPipe(ReassignPartitionsSchema)) b: ReassignPartitions,
@@ -149,7 +151,7 @@ export class TopicController {
   }
 
   /** Message contents are deliberately NOT written to the audit log: only that a message was produced. */
-  @Requires("operator")
+  @Requires(Role.operator)
   @Audited("message.produce", (r) => ({
     target: r.params.name,
     details: {

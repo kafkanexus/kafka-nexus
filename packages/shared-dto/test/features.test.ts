@@ -60,6 +60,7 @@ describe("topic creation, producing, reassignment, ACL schemas", () => {
     expect(ReassignPartitionsSchema.safeParse({ partitions: [{ partition: 0, replicas: [] }] }).success).toBe(
       false,
     );
+
     const acl = {
       resourceType: "topic",
       resourceName: "t",
@@ -92,6 +93,7 @@ describe("roles and new SASL mechanisms", () => {
         clientSecret: "topsecret",
       },
     });
+
     const a = ClusterConfigSchema.parse({
       id: "a",
       bootstrapServers: ["b:1"],

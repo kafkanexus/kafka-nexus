@@ -23,6 +23,7 @@ export function Field({
 
 export function ErrorNote({ error }: { error: unknown }) {
   if (!error) return null;
+
   const e = error as { body?: { code?: string; message?: string }; message?: string };
 
   return (

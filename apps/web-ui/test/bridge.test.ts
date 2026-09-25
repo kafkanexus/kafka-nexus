@@ -9,6 +9,7 @@ function setup() {
   const sent: WebviewToHost[] = [];
   const win = new EventTarget() as unknown as Window;
   const bridge = createBridge({ postMessage: (m) => sent.push(m) }, win);
+
   const fromHost = (m: HostToWebview) =>
     (win as unknown as EventTarget).dispatchEvent(Object.assign(new Event("message"), { data: m }));
 

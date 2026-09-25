@@ -1,4 +1,5 @@
 import type { HostToWebview, WebviewToHost } from "@kafka-nexus/shared-dto";
+import { WsState } from "@kafka-nexus/shared-dto";
 import type { SocketLike } from "../realtime/realtime-client";
 
 export interface VsCodeApi {
@@ -36,6 +37,7 @@ class BridgeSocket implements SocketLike {
     const id = this.nextId();
 
     if (typeof ack === "function") this.acks.set(id, ack);
+
     this.post({ type: "ws.emit", id, event, payload });
 
     return this;
@@ -76,11 +78,12 @@ class BridgeSocket implements SocketLike {
 
         return;
       }
+
       case "ws.state":
-        if (msg.state === "connect") {
+        if (msg.state === WsState.connect) {
           this.connected = true;
           this.trigger("connect");
-        } else if (msg.state === "disconnect") {
+        } else if (msg.state === WsState.disconnect) {
           this.connected = false;
           this.acks.clear(); // acks for a dead connection never arrive
           this.trigger("disconnect", msg.reason ?? "transport close");
@@ -103,10 +106,12 @@ class BridgeSocket implements SocketLike {
 export function createBridge(api: VsCodeApi, win: Window = window) {
   let id = 0;
   const nextId = () => ++id;
+
   const pendingHttp = new Map<
     number,
     { resolve: (r: Response) => void; reject: (e: unknown) => void; timer: ReturnType<typeof setTimeout> }
   >();
+
   const tokenListeners = new Set<() => void>();
   const socket = new BridgeSocket((m) => api.postMessage(m), nextId);
 
@@ -119,6 +124,7 @@ export function createBridge(api: VsCodeApi, win: Window = window) {
       const p = pendingHttp.get(msg.id);
 
       if (!p) return;
+
       pendingHttp.delete(msg.id);
       clearTimeout(p.timer);
       const hasBody = msg.status !== 204 && msg.status !== 205 && msg.status !== 304;
@@ -141,6 +147,7 @@ export function createBridge(api: VsCodeApi, win: Window = window) {
       typeof input === "string" ? input : input instanceof URL ? input.href : input.url,
       "http://bridge.invalid",
     );
+
     const method = (init?.method ?? "GET").toUpperCase() as "GET" | "POST" | "PATCH" | "DELETE";
     let body: unknown;
 
@@ -154,6 +161,7 @@ export function createBridge(api: VsCodeApi, win: Window = window) {
 
     return new Promise<Response>((resolve, reject) => {
       const requestId = nextId();
+
       const timer = setTimeout(() => {
         pendingHttp.delete(requestId);
         reject(new TypeError("Request timed out"));

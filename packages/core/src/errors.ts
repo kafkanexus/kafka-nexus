@@ -54,11 +54,13 @@ const AUTHZ_TYPES = new Set([
   "TRANSACTIONAL_ID_AUTHORIZATION_FAILED",
   "DELEGATION_TOKEN_AUTHORIZATION_FAILED",
 ]);
+
 const AUTHN_TYPES = new Set([
   "SASL_AUTHENTICATION_FAILED",
   "ILLEGAL_SASL_STATE",
   "UNSUPPORTED_SASL_MECHANISM",
 ]);
+
 const NETWORK_CODES = new Set([
   "ECONNREFUSED",
   "ENOTFOUND",
@@ -81,6 +83,7 @@ function chain(err: unknown): KafkaLikeError[] {
     // (TOPIC_AUTHORIZATION_FAILED, INVALID_REPLICATION_FACTOR, ...): examine them too.
     for (const inner of e.errors ?? [])
       if (typeof inner === "object" && inner !== null) out.push(inner as KafkaLikeError);
+
     cur = e.cause ?? e.originalError;
   }
 
@@ -110,10 +113,12 @@ export interface ToNexusErrorOptions {
  */
 export function toNexusError(err: unknown, opts: ToNexusErrorOptions = {}): NexusError {
   if (isNexusError(err)) return err;
+
   const secrets = opts.secrets ?? [];
   const links = chain(err);
   const root = links[0] ?? {};
   const msg = (e: KafkaLikeError) => scrubSecrets(e.message ?? String(err), secrets);
+
   const details = (e: KafkaLikeError): Record<string, unknown> => {
     const d: Record<string, unknown> = {};
 
@@ -125,6 +130,7 @@ export function toNexusError(err: unknown, opts: ToNexusErrorOptions = {}): Nexu
 
     return d;
   };
+
   const make = (code: ErrorCode, e: KafkaLikeError, message = msg(e), retriable = e.retriable ?? false) =>
     new NexusError(code, message, { retriable, details: details(e), cause: err });
 
@@ -176,6 +182,7 @@ export function toNexusError(err: unknown, opts: ToNexusErrorOptions = {}): Nexu
   }
 
   if (root.name?.startsWith("KafkaJS")) return make("KAFKA_ERROR", root);
+
   const prefix = opts.context ? `${opts.context}: ` : "";
 
   return new NexusError("INTERNAL_ERROR", `${prefix}${msg(root)}`, { cause: err, details: details(root) });

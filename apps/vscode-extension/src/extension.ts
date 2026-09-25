@@ -19,6 +19,7 @@ async function promptForToken(context: vscode.ExtensionContext): Promise<void> {
 
   if (token) await context.secrets.store(TOKEN_KEY, token);
   else await context.secrets.delete(TOKEN_KEY);
+
   void vscode.window.showInformationMessage(
     token ? "Kafka Nexus API token saved." : "Kafka Nexus API token cleared.",
   );
@@ -75,9 +76,11 @@ async function openDashboard(context: vscode.ExtensionContext): Promise<void> {
 
   // The token is read from SecretStorage on every request, so changing it takes effect immediately.
   let token = await context.secrets.get(TOKEN_KEY);
+
   const secretsListener = context.secrets.onDidChange(async (e) => {
     if (e.key === TOKEN_KEY) token = await context.secrets.get(TOKEN_KEY);
   });
+
   const bridge = new WebviewBridge({
     baseUrl,
     getToken: () => token,
@@ -87,6 +90,7 @@ async function openDashboard(context: vscode.ExtensionContext): Promise<void> {
       token = await context.secrets.get(TOKEN_KEY);
     },
   });
+
   const messageListener = webview.onDidReceiveMessage((m: unknown) => void bridge.handleMessage(m));
 
   panel.onDidDispose(() => {

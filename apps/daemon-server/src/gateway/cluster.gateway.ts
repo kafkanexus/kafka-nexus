@@ -23,6 +23,7 @@ import {
   type TopicEndedEvent,
   type TopicMessageEvent,
   type WsAck,
+  TopicEndReason,
 } from "@kafka-nexus/shared-dto";
 import { NexusError, isNexusError, toNexusError } from "@kafka-nexus/core";
 import { AuthService } from "../auth/auth.service";
@@ -67,11 +68,14 @@ export class ClusterGateway
     // Every role may stream (read); the handshake only needs to identify the caller.
     server.use((socket, next) => {
       const presented = (socket.handshake.auth as { token?: unknown } | undefined)?.token;
+
       const token =
         typeof presented === "string" ? presented : bearerFrom(socket.handshake.headers.authorization);
+
       const principal = this.auth.authenticate(token);
 
       if (!principal) return next(new Error("UNAUTHORIZED"));
+
       socket.data.principal = principal;
       next();
     });
@@ -133,6 +137,7 @@ export class ClusterGateway
           },
         });
       }
+
       Promise.resolve()
         .then(() => handler(parsed.data))
         .then((result) => reply({ ok: true, ...result }))
@@ -194,18 +199,21 @@ export class ClusterGateway
   ): Record<string, unknown> {
     this.assertCapacity(client, "topic");
     const clusterId = this.clusters.resolve(p.cluster);
+
     const stream = this.clusters
       .consumers(clusterId)
       .tailMessages(p.topic, p.partition, p.limit, { start: p.start });
 
     this.topicStreams++;
     let released = false;
+
     const release = () => {
       if (!released) {
         released = true;
         this.topicStreams--;
       }
     };
+
     const subscriptionId = this.register(client, {
       stop: async () => {
         await stream.close();
@@ -229,7 +237,7 @@ export class ClusterGateway
     },
     release: () => void,
   ): Promise<void> {
-    let reason: TopicEndedEvent["reason"] = "unsubscribed";
+    let reason: TopicEndedEvent["reason"] = TopicEndReason.unsubscribed;
 
     try {
       for await (const message of stream) {
@@ -238,10 +246,11 @@ export class ClusterGateway
         }
 
         if (!client.connected) break;
+
         client.emit(WS_SERVER_EVENTS.topicMessage, { subscriptionId, message } satisfies TopicMessageEvent);
       }
 
-      if (stream.endReason === "limit_reached") reason = "limit_reached";
+      if (stream.endReason === TopicEndReason.limit_reached) reason = TopicEndReason.limit_reached;
     } catch (err) {
       reason = "error";
       client.emit(WS_SERVER_EVENTS.error, { subscriptionId, error: toBody(err) } satisfies NexusErrorEvent);
@@ -267,6 +276,7 @@ export class ClusterGateway
     this.assertCapacity(client, "other");
     const clusterId = this.clusters.resolve(p.cluster);
     const subscriptionId = randomUUID();
+
     const stop = this.metrics.poll(
       () => this.metrics.getGroupLag(clusterId, p.groupId),
       p.intervalMs,
@@ -291,6 +301,7 @@ export class ClusterGateway
     this.assertCapacity(client, "other");
     const clusterId = this.clusters.resolve(p.cluster);
     const subscriptionId = randomUUID();
+
     const stop = this.metrics.poll(
       () => this.metrics.getClusterStatus(clusterId),
       p.intervalMs,

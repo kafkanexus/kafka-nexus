@@ -29,6 +29,7 @@ export class SchemaDecoder {
 
   async decode(value: Buffer): Promise<DecodedValue | undefined> {
     if (value.length < 5 || value[0] !== 0) return undefined;
+
     const schemaId = value.readUInt32BE(1);
     const body = value.subarray(5);
 
@@ -37,6 +38,7 @@ export class SchemaDecoder {
     if (recent && this.now() - recent.at < FAILURE_TTL_MS) {
       return { format: "avro", schemaId, error: recent.error };
     }
+
     let entry: CacheEntry;
 
     try {
@@ -46,6 +48,7 @@ export class SchemaDecoder {
         p = this.compile(schemaId);
         this.compiled.set(schemaId, p);
       }
+
       entry = await p;
     } catch (err) {
       this.compiled.delete(schemaId);
@@ -90,6 +93,7 @@ export class SchemaDecoder {
           }),
         };
       }
+
       case "JSON":
         return {
           format: "json",
@@ -111,8 +115,10 @@ export class SchemaDecoder {
               type = level[idx];
 
               if (!type) throw new Error(`message index ${path.join(",")} not found in schema`);
+
               level = topLevelMessages(type);
             }
+
             const t = type;
 
             if (!t) throw new Error("no message type in schema");
@@ -134,6 +140,7 @@ export class SchemaDecoder {
           },
         };
       }
+
       default:
         throw new Error(`Unsupported schema type ${String(s.schemaType)}`);
     }
@@ -150,6 +157,7 @@ function pretty(json: string): string {
 /** Protobuf framing: zigzag-varint count followed by that many zigzag-varint message indexes ([0] when the count is 0). */
 function readMessageIndexes(buf: Buffer): { path: number[]; consumed: number } {
   let pos = 0;
+
   const readZigzag = () => {
     let result = 0;
     let shift = 0;
@@ -158,9 +166,11 @@ function readMessageIndexes(buf: Buffer): { path: number[]; consumed: number } {
       const b = buf[pos++];
 
       if (b === undefined) throw new Error("truncated protobuf message index header");
+
       result |= (b & 0x7f) << shift;
 
       if ((b & 0x80) === 0) break;
+
       shift += 7;
 
       if (shift > 28) throw new Error("invalid message index varint");
@@ -168,9 +178,11 @@ function readMessageIndexes(buf: Buffer): { path: number[]; consumed: number } {
 
     return (result >>> 1) ^ -(result & 1);
   };
+
   const count = readZigzag();
 
   if (count === 0) return { path: [0], consumed: pos };
+
   const path: number[] = [];
 
   for (let i = 0; i < count; i++) path.push(readZigzag());

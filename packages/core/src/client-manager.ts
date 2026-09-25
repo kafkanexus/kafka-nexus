@@ -6,6 +6,8 @@ import {
   type ClusterConfigInput,
   type ClusterStatus,
   type PublicClusterConfig,
+  ConnectionState,
+  SchemaRegistryStatus,
 } from "@kafka-nexus/shared-dto";
 import { AdminService } from "./admin-service.js";
 import { ConsumerService } from "./consumer-service.js";
@@ -48,6 +50,7 @@ interface ClusterEntry {
 
 function collectSecrets(cfg: ClusterConfig): string[] {
   const sasl = cfg.sasl;
+
   const saslSecrets =
     sasl?.mechanism === "oauthbearer"
       ? [sasl.clientSecret]
@@ -151,11 +154,13 @@ export class KafkaClientManager {
         details: { issues: parsed.error.issues.map((i) => ({ path: i.path.join("."), message: i.message })) },
       });
     }
+
     const config = parsed.data;
 
     if (this.clusters.has(config.id)) {
       throw new NexusError("INVALID_CONFIGURATION", `Cluster "${config.id}" is already registered`);
     }
+
     const entry: ClusterEntry = {
       config,
       kafka: this.factory(config, this.logger),
@@ -174,6 +179,7 @@ export class KafkaClientManager {
     };
 
     if (entry.registry) entry.decoder = new SchemaDecoder(entry.registry);
+
     entry.adminService = new AdminService(this, config.id);
     entry.consumerService = new ConsumerService(this, config.id, this.logger);
     entry.producerService = new ProducerService(this, config.id);
@@ -251,6 +257,7 @@ export class KafkaClientManager {
     const e = this.entry(id);
 
     if (e.admin) return e.admin;
+
     e.adminConnecting ??= (async () => {
       const admin = e.kafka.admin();
 
@@ -261,6 +268,7 @@ export class KafkaClientManager {
 
         throw err;
       }
+
       e.admin = admin;
 
       return admin;
@@ -285,6 +293,7 @@ export class KafkaClientManager {
         return await fn(admin);
       } catch (err) {
         if (!isUnknownTopicError(err)) throw err;
+
         this.retireAdmin(id, admin);
 
         if (attempt >= 1) throw err;
@@ -301,6 +310,7 @@ export class KafkaClientManager {
     if (e.admin === admin) e.admin = undefined;
 
     if (e.retired.has(admin)) return;
+
     e.retired.add(admin);
     setTimeout(() => {
       e.retired.delete(admin);
@@ -314,6 +324,7 @@ export class KafkaClientManager {
     const admin = e?.admin;
 
     if (!e || !admin) return;
+
     e.admin = undefined;
     await admin.disconnect().catch(() => undefined);
   }
@@ -340,15 +351,16 @@ export class KafkaClientManager {
   async checkHealth(id: string): Promise<ClusterStatus> {
     const e = this.entry(id);
     const started = Date.now();
+
     const status: ClusterStatus = {
       clusterId: id,
       kafkaClusterId: null,
-      state: "unavailable",
+      state: ConnectionState.unavailable,
       brokers: [],
       controllerId: null,
       latencyMs: null,
       checkedAt: new Date().toISOString(),
-      schemaRegistry: e.registry ? "unavailable" : "not_configured",
+      schemaRegistry: e.registry ? SchemaRegistryStatus.unavailable : SchemaRegistryStatus.not_configured,
     };
 
     try {
@@ -361,7 +373,7 @@ export class KafkaClientManager {
       status.brokers = desc.brokers.map((b) => ({ nodeId: b.nodeId, host: b.host, port: b.port }));
       status.controllerId = desc.controller ?? null;
       status.latencyMs = Date.now() - started;
-      status.state = "connected";
+      status.state = ConnectionState.connected;
     } catch (err) {
       await this.resetAdmin(id);
       const ne = toNexusError(err, { context: "cluster health check", secrets: e.secrets });
@@ -372,9 +384,9 @@ export class KafkaClientManager {
     if (e.registry) {
       try {
         await e.registry.ping();
-        status.schemaRegistry = "ok";
+        status.schemaRegistry = SchemaRegistryStatus.ok;
       } catch {
-        if (status.state === "connected") status.state = "degraded";
+        if (status.state === ConnectionState.connected) status.state = ConnectionState.degraded;
       }
     }
 
@@ -413,6 +425,7 @@ function isUnknownTopicError(err: unknown): boolean {
 
 function withTimeout<T>(p: Promise<T>, ms: number): Promise<T> {
   let timer: NodeJS.Timeout;
+
   const timeout = new Promise<never>((_, reject) => {
     timer = setTimeout(() => {
       const err = new Error(`Timed out after ${ms}ms`);

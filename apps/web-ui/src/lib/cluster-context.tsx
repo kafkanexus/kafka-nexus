@@ -37,6 +37,7 @@ export function ClusterProvider({ children }: { children: ReactNode }) {
   }, [clusterId]);
 
   const setClusterId = useCallback((id: string) => setChosen(id), []);
+
   const value = useMemo(
     () => ({ clusters, clusterId, setClusterId, isLoading: query.isLoading, error: query.error }),
     [clusters, clusterId, setClusterId, query.isLoading, query.error],

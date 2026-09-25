@@ -116,6 +116,7 @@ for (const scheme of ["dark", "light"] as const) {
 test("ACL page on a secured cluster", async ({ page }) => {
   test.skip(!process.env.SECURE_KAFKA, "needs docker/secure (SECURE_KAFKA=1)");
   const ca = join(REPO, "docker/secure/certs/ca.pem");
+
   const secured = await startDaemon(4507, {
     KAFKA_BROKERS: "localhost:9093",
     KAFKA_SECURITY_PROTOCOL: "SASL_SSL",
@@ -124,6 +125,7 @@ test("ACL page on a secured cluster", async ({ page }) => {
     KAFKA_SASL_PASSWORD: "admin-secret",
     KAFKA_SSL_CA_FILE: ca,
   });
+
   const acls: object[] = [
     {
       resourceType: "topic",
@@ -155,6 +157,7 @@ test("ACL page on a secured cluster", async ({ page }) => {
       permission: "deny",
     },
   ];
+
   const send = (method: "POST" | "DELETE", a: object) =>
     fetch(`${secured.url}/api/acls`, {
       method,

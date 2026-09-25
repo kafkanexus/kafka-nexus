@@ -1,7 +1,7 @@
-import type { ConnectionState } from "@kafka-nexus/shared-dto";
+import type { ConnectionState, LinkStatus } from "@kafka-nexus/shared-dto";
 import { cn, formatCount } from "../lib";
 
-export type LinkState = "connected" | "connecting" | "reconnecting" | "disconnected";
+export type LinkState = LinkStatus;
 
 const LINK: Record<LinkState, { label: string; dot: string }> = {
   connected: { label: "Live", dot: "bg-success" },
@@ -62,6 +62,7 @@ const LAG_STYLE: Record<LagLevel, string> = {
   warn: "text-warning",
   critical: "text-destructive",
 };
+
 const LAG_WORD: Record<LagLevel, string> = { ok: "OK", warn: "elevated", critical: "critical" };
 
 /** Consumer lag number with a severity cue that doesn't rely on color alone. */

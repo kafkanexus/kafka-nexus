@@ -7,9 +7,15 @@ export interface ApiResponse<T> {
   data: T;
 }
 
+export const HealthStatusSchema = z.enum(["ok", "degraded", "down"]);
+
+export type HealthStatus = z.infer<typeof HealthStatusSchema>;
+
+export const HealthStatus = HealthStatusSchema.enum;
+
 export const HealthResponseSchema = z.object({
   /** ok: every cluster reachable; degraded: some; down: none (or none configured). The daemon itself is up either way. */
-  status: z.enum(["ok", "degraded", "down"]),
+  status: HealthStatusSchema,
   version: z.string(),
   uptimeSeconds: z.number(),
   clusters: z.array(z.object({ id: ClusterIdSchema, state: ConnectionStateSchema })),

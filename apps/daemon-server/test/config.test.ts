@@ -39,6 +39,7 @@ describe("loadConfig", () => {
     ]);
 
     expect(loadConfig({ NEXUS_CLUSTERS: two }).clusters.map((c) => c.id)).toEqual(["a", "b"]);
+
     const dup = JSON.stringify([
       { id: "a", bootstrapServers: ["a:1"] },
       { id: "a", bootstrapServers: ["b:1"] },
@@ -141,6 +142,7 @@ describe("loadConfig: users, read-only, audit, metrics, sasl variants", () => {
       tokenEndpoint: "https://idp/token",
       scope: "kafka",
     });
+
     const a = loadConfig({
       KAFKA_SECURITY_PROTOCOL: "SASL_SSL",
       KAFKA_SASL_MECHANISM: "aws",

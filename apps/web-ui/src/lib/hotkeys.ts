@@ -19,6 +19,7 @@ export function useHotkey(key: string, handler: () => void, opts: { chord?: stri
   h.current = handler;
   useEffect(() => {
     let armedAt = 0;
+
     const onKey = (e: KeyboardEvent) => {
       if (e.ctrlKey || e.metaKey || e.altKey || isTyping(e.target)) return;
 

@@ -84,9 +84,15 @@ export const TopicMessageEventSchema = z.object({
 
 export type TopicMessageEvent = z.infer<typeof TopicMessageEventSchema>;
 
+export const TopicEndReasonSchema = z.enum(["limit_reached", "unsubscribed", "error"]);
+
+export type TopicEndReason = z.infer<typeof TopicEndReasonSchema>;
+
+export const TopicEndReason = TopicEndReasonSchema.enum;
+
 export const TopicEndedEventSchema = z.object({
   subscriptionId: z.string(),
-  reason: z.enum(["limit_reached", "unsubscribed", "error"]),
+  reason: TopicEndReasonSchema,
   delivered: z.number().int(),
 });
 
@@ -113,3 +119,10 @@ export const NexusErrorEventSchema = z.object({
 });
 
 export type NexusErrorEvent = z.infer<typeof NexusErrorEventSchema>;
+
+/** Realtime link state as seen by a client (browser or webview): the socket lifecycle, not a Kafka concept. */
+export const LinkStatusSchema = z.enum(["connecting", "connected", "reconnecting", "disconnected"]);
+
+export type LinkStatus = z.infer<typeof LinkStatusSchema>;
+
+export const LinkStatus = LinkStatusSchema.enum;

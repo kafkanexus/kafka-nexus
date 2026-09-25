@@ -38,10 +38,12 @@ function MessagesTab({ topic, partitions }: { topic: string; partitions: number[
   const [follow, setFollow] = useState(true);
 
   const start: TailStart = startKind === "last" ? { type: "last", count: 100 } : { type: startKind };
+
   const params: TopicSubscribeInput | null =
     running && clusterId
       ? { cluster: clusterId, topic, partition: partition === "all" ? undefined : partition, start }
       : null;
+
   const stream = useTopicStream(params);
 
   return (

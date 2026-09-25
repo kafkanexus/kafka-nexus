@@ -84,6 +84,7 @@ describe("REST API", () => {
 
     expect(denied.status).toBe(409);
     expect(denied.body.error.code).toBe("DESTRUCTIVE_CHANGE_REQUIRES_CONFIRMATION");
+
     const ok = await h.patch("/api/topics/orders/configs", {
       configs: { "cleanup.policy": "compact" },
       allowDestructive: true,

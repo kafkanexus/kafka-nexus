@@ -9,6 +9,7 @@ import {
   type Column,
 } from "@kafka-nexus/ui-components";
 import type { Broker, ClusterStatus } from "@kafka-nexus/shared-dto";
+import { SchemaRegistryStatus } from "@kafka-nexus/shared-dto";
 import { QueryBoundary } from "../components/query-boundary";
 import { useCluster } from "../lib/cluster-context";
 import { useClusterStatus, useTopics } from "../lib/queries";
@@ -146,9 +147,9 @@ export function OverviewPage() {
             <p className="flex items-center gap-2 text-xs text-muted-foreground">
               <ShieldCheck aria-hidden className="h-3.5 w-3.5" />
               Schema Registry:{" "}
-              {s.schemaRegistry === "ok" ? (
+              {s.schemaRegistry === SchemaRegistryStatus.ok ? (
                 <StatusBadge tone="success">ok</StatusBadge>
-              ) : s.schemaRegistry === "unavailable" ? (
+              ) : s.schemaRegistry === SchemaRegistryStatus.unavailable ? (
                 <StatusBadge tone="danger">unavailable</StatusBadge>
               ) : (
                 <StatusBadge>not configured</StatusBadge>

@@ -22,6 +22,7 @@ describe("kafka-enums", () => {
 describe("published entry points load in real Node (not just under a bundler/Vitest)", () => {
   const dist = join(__dirname, "../dist");
   const built = existsSync(join(dist, "index.js")) && existsSync(join(dist, "index.cjs"));
+
   const run = (args: string[]) =>
     execFileSync(process.execPath, args, { cwd: join(__dirname, ".."), encoding: "utf8" }).trim();
 

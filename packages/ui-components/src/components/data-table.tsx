@@ -46,6 +46,7 @@ export function DataTable<T>({
     const col = columns.find((c) => c.id === sort?.columnId);
 
     if (!col?.sortValue || !sort) return rows;
+
     const get = col.sortValue;
     const dir = sort.direction === "asc" ? 1 : -1;
 
@@ -72,6 +73,7 @@ export function DataTable<T>({
       onRowActivate?.(row);
     } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
       e.preventDefault();
+
       const sibling =
         e.key === "ArrowDown" ? e.currentTarget.nextElementSibling : e.currentTarget.previousElementSibling;
 

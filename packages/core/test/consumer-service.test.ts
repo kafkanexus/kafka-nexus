@@ -16,9 +16,11 @@ describe("ConsumerService.tailMessages", () => {
 
     for (let i = 0; i < 5; i++)
       cluster.produce("t", 0, { key: `k${i}`, value: JSON.stringify({ i }), headers: { h: "v" } });
+
     const got = [];
 
     for await (const m of stream) got.push(m);
+
     expect(got.map((m) => m.offset)).toEqual(["0", "1", "2"]);
     expect(got[0]).toMatchObject({ clusterId: "c1", topic: "t", partition: 0, valueFormat: "json" });
     expect(got[0]!.key).toMatchObject({ encoding: "utf8", data: "k0" });
@@ -82,6 +84,7 @@ describe("ConsumerService.tailMessages", () => {
 
     await tick();
     const liveGroup = lastConsumer(cluster).groupId;
+
     const grp = (members: number) => ({
       state: members ? "Stable" : "Empty",
       protocolType: "consumer",
@@ -112,11 +115,13 @@ describe("ConsumerService.tailMessages", () => {
     cluster.addTopic("t", { partitions: 2 });
 
     for (let i = 0; i < 10; i++) cluster.produce("t", 0, { value: `a${i}` });
+
     cluster.produce("t", 1, { value: "only" });
     const stream = consumers.tailMessages("t", undefined, 4, { start: { type: "last", count: 3 } });
     const got = [];
 
     for await (const m of stream) got.push(`${m.partition}:${m.offset}`);
+
     expect(got.sort()).toEqual(["0:7", "0:8", "0:9", "1:0"]);
   });
 
@@ -126,10 +131,12 @@ describe("ConsumerService.tailMessages", () => {
     cluster.addTopic("t");
 
     for (let i = 0; i < 3; i++) cluster.produce("t", 0, { value: `v${i}` });
+
     const got = [];
 
     for await (const m of consumers.tailMessages("t", 0, 3, { start: { type: "earliest" } }))
       got.push(m.value?.data);
+
     expect(got).toEqual(["v0", "v1", "v2"]);
   });
 
@@ -148,6 +155,7 @@ describe("ConsumerService.tailMessages", () => {
     const got = [];
 
     for await (const m of stream) got.push(m.value?.data);
+
     expect(got).toEqual(["yes1", "yes2"]);
   });
 
@@ -160,6 +168,7 @@ describe("ConsumerService.tailMessages", () => {
     await tick();
 
     for (let i = 0; i < 100; i++) cluster.produce("t", 0, { value: String(i) });
+
     await tick(30);
     const c = lastConsumer(cluster);
 
@@ -176,6 +185,7 @@ describe("ConsumerService.tailMessages", () => {
       expect(r.value!.offset).toBe(String(n));
       n++;
     }
+
     expect(stream.dropped).toBe(0);
     expect(c.pausedPartitions.size).toBe(0);
     await stream.close();
@@ -207,6 +217,7 @@ describe("ConsumerService.tailMessages", () => {
     cluster.produce("t", 0, { value: "x" });
 
     for await (const _m of stream) break;
+
     await tick();
     expect(consumers.activeStreams).toBe(0);
   });
@@ -252,6 +263,7 @@ describe("ConsumerService.tailMessages", () => {
     cluster.produce("t", 0, { value: Buffer.from([0xff, 0xfe, 0x00, 0x01]) });
     cluster.produce("t", 0, { value: "0123456789abcdef" });
     cluster.produce("t", 0, { value: Buffer.from([0, 0, 0, 0, 42, 1, 2]) }); // confluent framing, schema id 42
+
     const [bin, big, framed] = [await stream.next(), await stream.next(), await stream.next()].map(
       (r) => r.value!,
     );

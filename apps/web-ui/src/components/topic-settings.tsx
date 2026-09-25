@@ -27,6 +27,7 @@ export function TopicSettings({ topic }: { topic: TopicMetadata }) {
   const invalidateTopic = (qc: QueryClient) => void qc.invalidateQueries({ queryKey: ["topic"] });
 
   const [total, setTotal] = useState(String(topic.partitionCount + 1));
+
   const addPartitions = useTopicMutation(
     clusterId,
     (api, n: number) => api.increasePartitions(name, n, clusterId),
@@ -36,14 +37,17 @@ export function TopicSettings({ topic }: { topic: TopicMetadata }) {
   const [partition, setPartition] = useState("0");
   const [replicas, setReplicas] = useState("");
   const [replicaError, setReplicaError] = useState<string>();
+
   const reassign = useTopicMutation(
     clusterId,
     (api, v: { partition: number; replicas: number[] }) => api.reassignPartitions(name, [v], clusterId),
     (qc) => void qc.invalidateQueries({ queryKey: ["reassignments"] }),
   );
+
   const moves = useReassignments(clusterId, name);
 
   const [confirmName, setConfirmName] = useState("");
+
   const remove = useTopicMutation(
     clusterId,
     (api, confirm: string) => api.deleteTopic(name, confirm, clusterId),
@@ -55,6 +59,7 @@ export function TopicSettings({ topic }: { topic: TopicMetadata }) {
     const parsed = parseReplicas(replicas);
 
     if (!parsed) return setReplicaError("Enter broker ids separated by commas, e.g. 1,2,3");
+
     setReplicaError(undefined);
     reassign.mutate({ partition: Number(partition), replicas: parsed });
   };

@@ -13,9 +13,11 @@ export function CreateTopicForm({ onDone }: { onDone: () => void }) {
   const [partitions, setPartitions] = useState("3");
   const [rf, setRf] = useState("1");
   const [retentionMs, setRetentionMs] = useState("");
+
   const mutation = useTopicMutation(clusterId, (api, body: Parameters<typeof api.createTopic>[0]) =>
     api.createTopic(body, clusterId),
   );
+
   const nameOk = TopicNameSchema.safeParse(name).success;
 
   const submit = (e: FormEvent) => {

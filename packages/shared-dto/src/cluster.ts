@@ -150,6 +150,15 @@ export const ConnectionStateSchema = z.enum(["connected", "degraded", "unavailab
 
 export type ConnectionState = z.infer<typeof ConnectionStateSchema>;
 
+/** Named members for call sites: `ConnectionState.connected` instead of a raw `"connected"`. */
+export const ConnectionState = ConnectionStateSchema.enum;
+
+export const SchemaRegistryStatusSchema = z.enum(["ok", "unavailable", "not_configured"]);
+
+export type SchemaRegistryStatus = z.infer<typeof SchemaRegistryStatusSchema>;
+
+export const SchemaRegistryStatus = SchemaRegistryStatusSchema.enum;
+
 export const ClusterStatusSchema = z.object({
   clusterId: ClusterIdSchema,
   /** Kafka's own cluster id (from DescribeCluster), when reachable. */
@@ -159,7 +168,7 @@ export const ClusterStatusSchema = z.object({
   controllerId: z.number().int().nullable(),
   latencyMs: z.number().nullable(),
   checkedAt: z.string(),
-  schemaRegistry: z.enum(["ok", "unavailable", "not_configured"]).default("not_configured"),
+  schemaRegistry: SchemaRegistryStatusSchema.default(SchemaRegistryStatus.not_configured),
   error: z.object({ code: z.string(), message: z.string() }).optional(),
 });
 

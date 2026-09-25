@@ -23,6 +23,7 @@ export async function startDaemon(port: number, env: Record<string, string> = {}
 
   if (!existsSync(main) || !existsSync(join(web, "index.html")))
     throw new Error("Build the repo first: pnpm build");
+
   const child: ChildProcess = spawn("node", [main], {
     env: {
       ...process.env,
@@ -36,6 +37,7 @@ export async function startDaemon(port: number, env: Record<string, string> = {}
     },
     stdio: ["ignore", "pipe", "pipe"],
   });
+
   let log = "";
 
   child.stdout?.on("data", (d) => (log += d));
@@ -50,6 +52,7 @@ export async function startDaemon(port: number, env: Record<string, string> = {}
     } catch {
       /* still starting */
     }
+
     await sleep(250);
   }
 
@@ -116,8 +119,10 @@ export async function seedTopic(
     } catch {
       /* not visible yet */
     }
+
     await sleep(300);
   }
+
   // Idempotent: a multi-partition send that is retried while a leader is still being elected must not duplicate
   // the partitions that already succeeded (it would skew every count the tests assert on).
   const producer = kafka.producer({ idempotent: true, maxInFlightRequests: 1 });
@@ -153,6 +158,7 @@ export async function seedTopic(
     });
 
     for (let i = 0; i < 100 && seen < n; i++) await sleep(200);
+
     await consumer.stop();
     await consumer.disconnect();
   }
@@ -163,6 +169,7 @@ export async function seedTopic(
       await producer.disconnect().catch(() => undefined);
 
       if (opts.group) await admin.deleteGroups([opts.group]).catch(() => undefined);
+
       await admin.deleteTopics({ topics: [name] }).catch(() => undefined);
       await admin.disconnect().catch(() => undefined);
     },

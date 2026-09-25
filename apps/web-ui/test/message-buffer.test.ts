@@ -13,6 +13,7 @@ describe("MessageBuffer", () => {
       b.push(m(i));
       expect(b.size).toBeLessThanOrEqual(100);
     }
+
     expect(b.size + b.evicted).toBe(10_000);
     const snap = b.snapshot();
 

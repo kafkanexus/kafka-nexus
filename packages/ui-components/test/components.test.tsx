@@ -26,6 +26,7 @@ const partition = (id: number, over: Partial<PartitionDetails> = {}): PartitionD
   underReplicated: false,
   ...over,
 });
+
 const topic = (name: string, over: Partial<TopicMetadata> = {}): TopicMetadata => ({
   name,
   isInternal: false,
@@ -36,6 +37,7 @@ const topic = (name: string, over: Partial<TopicMetadata> = {}): TopicMetadata =
   partitions: [],
   ...over,
 });
+
 const msg = (offset: number, over: Partial<KafkaMessagePayload> = {}): KafkaMessagePayload => ({
   clusterId: "c",
   topic: "orders",
@@ -210,7 +212,9 @@ describe("MessageViewer", () => {
       valueFormat: "binary",
       value: { encoding: "base64", data: "/+4AAQ==", sizeBytes: 4, truncated: false },
     });
+
     const nul = msg(3, { value: null, valueFormat: "empty" });
+
     const big = msg(4, {
       valueFormat: "text",
       value: { encoding: "utf8", data: "abc", sizeBytes: 999_999, truncated: true },
@@ -242,6 +246,7 @@ describe("decoded values and sparkline", () => {
       value: { encoding: "base64", data: "AAAABQ==", sizeBytes: 4, truncated: false },
       decoded: { format: "avro", schemaId: 5, json: '{\n  "id": 1\n}' },
     });
+
     const failed = msg(2, {
       schemaId: 6,
       decoded: { format: "avro", schemaId: 6, error: "Payload does not match schema #6" },

@@ -10,6 +10,7 @@ import {
   type Column,
 } from "@kafka-nexus/ui-components";
 import type { ConsumerGroupLag, ConsumerGroupSummary, PartitionLag } from "@kafka-nexus/shared-dto";
+import { ConsumerGroupState } from "@kafka-nexus/shared-dto";
 import { QueryBoundary } from "../components/query-boundary";
 import { useCluster } from "../lib/cluster-context";
 import { useConsumerGroup, useConsumerGroups, useLagHistory } from "../lib/queries";
@@ -66,7 +67,13 @@ function GroupDetail({ groupId }: { groupId: string }) {
             <div className="flex flex-wrap items-center gap-3">
               <h2 className="font-mono text-base font-semibold">{g.groupId}</h2>
               <StatusBadge
-                tone={g.state === "Stable" ? "success" : g.state === "Empty" ? "neutral" : "warning"}
+                tone={
+                  g.state === ConsumerGroupState.Stable
+                    ? "success"
+                    : g.state === ConsumerGroupState.Empty
+                      ? "neutral"
+                      : "warning"
+                }
               >
                 {g.state}
               </StatusBadge>
@@ -149,6 +156,7 @@ export function ConsumerGroupsPage() {
   const { clusterId } = useCluster();
   const groups = useConsumerGroups(clusterId);
   const [selected, setSelected] = useState<string | null>(null);
+
   const columns: Column<ConsumerGroupSummary>[] = [
     {
       id: "id",
@@ -161,7 +169,9 @@ export function ConsumerGroupsPage() {
       header: "State",
       sortValue: (g) => g.state ?? "",
       cell: (g) => (
-        <StatusBadge tone={g.state === "Stable" ? "success" : "neutral"}>{g.state ?? "unknown"}</StatusBadge>
+        <StatusBadge tone={g.state === ConsumerGroupState.Stable ? "success" : "neutral"}>
+          {g.state ?? "unknown"}
+        </StatusBadge>
       ),
     },
   ];

@@ -11,6 +11,7 @@ import { startDaemon, type TestHarness } from "./helpers";
  */
 const ROOT = join(__dirname, "../../..");
 const read = (p: string) => readFileSync(join(ROOT, p), "utf8");
+
 const DOC_FILES = [
   "README.md",
   "SECURITY.md",
@@ -33,11 +34,13 @@ afterAll(() => h?.close());
 describe("API documentation matches the daemon", () => {
   it("every route the daemon serves is in openapi.json, and every documented route exists", async () => {
     h = await startDaemon({});
+
     const router = (
       h.app.getHttpAdapter().getInstance() as {
         router: { stack: Array<{ route?: { path: string; methods: Record<string, boolean> } }> };
       }
     ).router;
+
     const served = new Set<string>();
 
     for (const layer of router.stack) {
@@ -46,6 +49,7 @@ describe("API documentation matches the daemon", () => {
       for (const m of Object.keys(layer.route.methods))
         served.add(`${m.toUpperCase()} ${layer.route.path.replace(/:([A-Za-z]+)/g, "{$1}")}`);
     }
+
     const documented = new Set<string>();
 
     for (const [path, ops] of Object.entries(openapi.paths))
@@ -72,6 +76,7 @@ describe("API documentation matches the daemon", () => {
     // Probe each documented operation as a viewer-only deployment: non-viewer routes must answer 403 FORBIDDEN.
     const { createHash } = await import("node:crypto");
     const viewerToken = "docs-viewer-token-0123456789";
+
     const strict = await startDaemon({
       NEXUS_USERS: JSON.stringify([
         {
@@ -86,8 +91,10 @@ describe("API documentation matches the daemon", () => {
       for (const [path, ops] of Object.entries(openapi.paths)) {
         for (const [method, op] of Object.entries(ops)) {
           if (!METHODS.includes(method)) continue;
+
           const role = op["x-required-role"];
           const url = `${strict.base}${path.replace(/\{[^}]+\}/g, "x1")}`;
+
           const res = await fetch(url, {
             method: method.toUpperCase(),
             headers: { authorization: `Bearer ${viewerToken}`, "content-type": "application/json" },
@@ -146,6 +153,7 @@ describe("markdown hygiene", () => {
       .replace(/[^\w\s-]/g, "")
       .trim()
       .replace(/\s+/g, "-");
+
   const anchorsOf = (md: string) =>
     new Set([...md.matchAll(/^#{1,6}\s+(.+?)\s*$/gm)].map((m) => slug(m[1]!)));
 
@@ -155,6 +163,7 @@ describe("markdown hygiene", () => {
     for (const file of DOC_FILES) {
       const md = read(file);
       const withoutCode = md.replace(/```[\s\S]*?```/g, "");
+
       const targets = [
         ...[...withoutCode.matchAll(/\]\(([^)\s]+)\)/g)].map((m) => m[1]!),
         ...[...withoutCode.matchAll(/(?:src|srcset|href)="([^"]+)"/g)].map((m) => m[1]!),
@@ -162,6 +171,7 @@ describe("markdown hygiene", () => {
 
       for (const t of targets) {
         if (/^(https?:|mailto:|<)/.test(t)) continue;
+
         const [pathPart, anchor] = t.split("#");
         const abs = pathPart ? resolve(dirname(join(ROOT, file)), pathPart) : join(ROOT, file);
 
@@ -174,6 +184,7 @@ describe("markdown hygiene", () => {
           problems.push(`${file}: missing anchor #${anchor} in ${pathPart || file}`);
       }
     }
+
     expect(problems).toEqual([]);
   });
 
@@ -182,6 +193,7 @@ describe("markdown hygiene", () => {
 
     for (const file of DOC_FILES)
       for (const m of read(file).matchAll(/images\/([\w-]+\.png)/g)) used.add(m[1]!);
+
     const onDisk = new Set(readdirSync(join(ROOT, "docs/images")));
 
     expect(

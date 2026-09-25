@@ -3,6 +3,7 @@ import { FakeKafkaCluster } from "../src/testing/index.js";
 
 export function setup(opts: { secret?: string } = {}) {
   const cluster = new FakeKafkaCluster();
+
   const manager = new KafkaClientManager({
     kafkaFactory: () => cluster.kafka(),
     healthTimeoutMs: 500,

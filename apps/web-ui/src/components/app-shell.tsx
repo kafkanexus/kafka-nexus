@@ -10,6 +10,7 @@ import {
   Sun,
   Users,
 } from "lucide-react";
+import { LinkStatus } from "@kafka-nexus/shared-dto";
 import { useMemo, useRef, useState, type ReactNode } from "react";
 import { NavLink, Outlet, useNavigate } from "react-router-dom";
 import {
@@ -44,6 +45,7 @@ function ClusterExplorer() {
   const ref = useRef<HTMLInputElement>(null);
 
   useHotkey("/", () => ref.current?.focus());
+
   const visible = useMemo(
     () =>
       (topics.data ?? [])
@@ -94,8 +96,11 @@ export function AppShell(): ReactNode {
   const { clusters, clusterId, setClusterId, error: clustersError } = useCluster();
   const link = useRealtimeState();
   const status = useClusterStatus(clusterId);
+
   // Cached cluster state must not be presented as current while we can't reach the daemon.
-  const stale = link.status === "reconnecting" || link.status === "disconnected" || status.isError;
+  const stale =
+    link.status === LinkStatus.reconnecting || link.status === LinkStatus.disconnected || status.isError;
+
   const { embedded } = useEmbedded();
   const [theme, toggleTheme] = useTheme(!embedded);
   const { me, readOnly, isAdmin } = useAbilities();
@@ -192,7 +197,7 @@ export function AppShell(): ReactNode {
           <ClusterExplorer />
         </aside>
         <main id="main" className="flex min-h-0 min-w-0 flex-col overflow-auto">
-          {link.status !== "connected" && link.status !== "connecting" && (
+          {link.status !== LinkStatus.connected && link.status !== LinkStatus.connecting && (
             <div
               role="status"
               className="flex items-center gap-2 border-b border-warning/40 bg-warning/10 px-3 py-1 text-xs text-warning"

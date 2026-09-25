@@ -19,6 +19,7 @@ export function renderPrometheus(metrics: Metric[]): string {
 
   for (const m of metrics) {
     if (m.samples.length === 0) continue;
+
     out.push(`# HELP ${m.name} ${escapeHelp(m.help)}`, `# TYPE ${m.name} ${m.type}`);
 
     for (const s of m.samples) {

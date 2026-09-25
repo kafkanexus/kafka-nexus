@@ -115,6 +115,7 @@ export function harness(overrides: Partial<Record<keyof ApiClient, unknown>> = {
     })),
     ...overrides,
   };
+
   const socket = new FakeSocket();
   const realtime = new RealtimeClient({ url: "http://x", socketFactory: () => socket });
   const queryClient = new QueryClient({ defaultOptions: { queries: { retry: false, gcTime: 0 } } });

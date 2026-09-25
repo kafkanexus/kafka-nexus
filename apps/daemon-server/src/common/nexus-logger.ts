@@ -5,6 +5,7 @@ import type { NexusLogger } from "@kafka-nexus/core";
 /** Adapts Nest's Logger to core's logger, redacting metadata as a second line of defense. */
 export function createNexusLogger(context: string): NexusLogger {
   const logger = new Logger(context);
+
   const fmt = (message: string, meta?: Record<string, unknown>) =>
     meta ? `${message} ${JSON.stringify(redactSecrets(meta))}` : message;
 

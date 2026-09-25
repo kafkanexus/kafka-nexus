@@ -9,6 +9,7 @@ import {
   type ReactNode,
 } from "react";
 import type { TopicConfigOverrideInput } from "@kafka-nexus/shared-dto";
+import { Role } from "@kafka-nexus/shared-dto";
 import { ApiClient, ApiError } from "./api";
 import { getApiToken, getTokenVersion, subscribeApiToken } from "./token";
 
@@ -40,6 +41,7 @@ export function ApiProvider({ client, children }: { client?: ApiClient; children
       void queryClient.resetQueries();
     }
   }, [version, queryClient]);
+
   const api = useMemo(
     () =>
       client ?? new ApiClient({ baseUrl: import.meta.env.VITE_NEXUS_API_URL ?? "", getToken: () => token }),
@@ -142,9 +144,9 @@ export function useAbilities() {
   return {
     me,
     readOnly: me?.readOnly ?? false,
-    canOperate: writable && (me.role === "operator" || me.role === "admin"),
-    canAdmin: writable && me.role === "admin",
-    isAdmin: me?.role === "admin",
+    canOperate: writable && (me.role === Role.operator || me.role === Role.admin),
+    canAdmin: writable && me.role === Role.admin,
+    isAdmin: me?.role === Role.admin,
   };
 }
 

@@ -13,25 +13,30 @@ let h: TestHarness;
 afterEach(() => h?.close());
 
 const hash = (t: string) => `sha256:${createHash("sha256").update(t).digest("hex")}`;
+
 const TOKENS = {
   viewer: "viewer-token-aaaaaaaaaaaa",
   operator: "operator-token-bbbbbbbbbb",
   admin: "admin-token-cccccccccccc",
 };
+
 const USERS = JSON.stringify([
   { name: "vera", role: "viewer", tokenHash: hash(TOKENS.viewer) },
   { name: "omar", role: "operator", tokenHash: hash(TOKENS.operator) },
   { name: "alice", role: "admin", tokenHash: hash(TOKENS.admin) },
 ]);
+
 const as = (role: keyof typeof TOKENS) => ({ authorization: `Bearer ${TOKENS[role]}` });
 
 type Res = { status: number; body: any };
+
 const del = (path: string, body: unknown, headers: Record<string, string> = {}): Promise<Res> =>
   fetch(`${h.base}${path}`, {
     method: "DELETE",
     headers: { "content-type": "application/json", ...headers },
     body: JSON.stringify(body),
   }).then(async (r) => ({ status: r.status, body: (await r.json()) as any }));
+
 const post = (path: string, body: unknown, headers: Record<string, string> = {}): Promise<Res> =>
   fetch(`${h.base}${path}`, {
     method: "POST",
@@ -51,6 +56,7 @@ describe("roles (viewer / operator / admin)", () => {
 
     for (const role of ["viewer", "operator", "admin"] as const)
       expect((await h.get("/api/topics", as(role))).status).toBe(200);
+
     expect((await h.get("/api/me", as("operator"))).body.data).toMatchObject({
       name: "omar",
       role: "operator",
@@ -117,6 +123,7 @@ describe("read-only mode", () => {
       expect(r.status).toBe(403);
       expect(r.body.error.code).toBe("READ_ONLY");
     }
+
     expect(h.cluster.topics.has("orders")).toBe(true);
     expect(h.cluster.produced).toHaveLength(0);
   });
@@ -166,6 +173,7 @@ describe("audit log", () => {
 describe("topic lifecycle over REST", () => {
   it("creates, rejects duplicates, adds partitions and deletes with confirmation", async () => {
     h = await startDaemon({});
+
     const created = await post("/api/topics", {
       name: "events",
       partitions: 2,
@@ -215,6 +223,7 @@ describe("topic lifecycle over REST", () => {
         { topic: "t", partitionIndex: 0, replicas: [1, 2], addingReplicas: [2], removingReplicas: [] },
       ];
     });
+
     const ok = await post("/api/topics/t/reassignments", {
       partitions: [{ partition: 1, replicas: [2, 3] }],
     });
@@ -312,6 +321,7 @@ describe("history and Prometheus metrics", () => {
     await collector.collectOnce();
 
     for (let i = 0; i < 20; i++) h.cluster.produce("orders", 0, { value: "x" });
+
     await new Promise((r) => setTimeout(r, 15));
     await collector.collectOnce();
     const lag = (await h.get("/api/metrics/lag?group=billing")).body.data;
@@ -323,6 +333,7 @@ describe("history and Prometheus metrics", () => {
     expect(thr.points[0].value).toBeGreaterThan(0);
 
     for (let i = 0; i < 30; i++) await collector.collectOnce();
+
     expect((await h.get("/api/metrics/lag?group=billing")).body.data.points.length).toBeLessThanOrEqual(10);
     expect((await h.get("/api/metrics/lag?group=bad group")).status).toBe(400);
     expect((await h.get("/api/metrics/lag?group=x&cluster=nope")).status).toBe(404);
@@ -371,6 +382,7 @@ describe("tail group janitor", () => {
   it("removes orphaned tail groups left by a crashed daemon but never live streams or foreign groups", async () => {
     h = await startDaemon({ NEXUS_TAIL_SWEEP_INTERVAL_MS: "0" }, (c) => {
       c.addTopic("t");
+
       const empty = {
         state: "Empty",
         protocolType: "consumer",

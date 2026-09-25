@@ -23,6 +23,7 @@ export function useTheme(manage = true): [Theme, () => void] {
 
   useEffect(() => {
     if (!manage) return;
+
     document.documentElement.classList.toggle("dark", theme === "dark");
 
     try {

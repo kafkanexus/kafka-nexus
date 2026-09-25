@@ -13,6 +13,7 @@ import { ClusterService } from "../cluster/cluster.service";
 import type { Principal } from "../auth/auth.service";
 import { AUDIT_META, type AuditDescriptor } from "./audit.decorator";
 import { AuditService } from "./audit.service";
+import { Role, AuditOutcome } from "@kafka-nexus/shared-dto";
 
 /** Records every call to an @Audited endpoint, whether it succeeds or fails. */
 @Injectable()
@@ -27,9 +28,14 @@ export class AuditInterceptor implements NestInterceptor {
     const meta = this.reflector.get<AuditDescriptor | undefined>(AUDIT_META, ctx.getHandler());
 
     if (!meta) return next.handle();
+
     const req = ctx.switchToHttp().getRequest<Request & { principal?: Principal }>();
-    const principal = req.principal ?? { name: "unknown", role: "viewer" as const };
-    const record = (outcome: "ok" | "error", extra: Record<string, unknown> = {}) => {
+    const principal = req.principal ?? { name: "unknown", role: Role.viewer };
+
+    const record = (
+      outcome: typeof AuditOutcome.ok | typeof AuditOutcome.error,
+      extra: Record<string, unknown> = {},
+    ) => {
       let cluster: string | null = null;
 
       try {
@@ -39,6 +45,7 @@ export class AuditInterceptor implements NestInterceptor {
       } catch {
         /* unknown cluster: recorded as null */
       }
+
       const d = meta.describe?.({
         params: req.params as Record<string, string>,
         query: req.query,
@@ -57,7 +64,7 @@ export class AuditInterceptor implements NestInterceptor {
     };
 
     return next.handle().pipe(
-      tap(() => record("ok")),
+      tap(() => record(AuditOutcome.ok)),
       catchError((err: unknown) => {
         record("error", { code: isNexusError(err) ? err.code : "INTERNAL_ERROR" });
 

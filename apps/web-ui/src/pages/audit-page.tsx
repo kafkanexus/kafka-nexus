@@ -17,6 +17,7 @@ export function AuditPage() {
   const audit = useAudit(isAdmin);
 
   if (!isAdmin) return <EmptyState title="Admin only" description="The audit log requires the admin role." />;
+
   const columns: Column<AuditEntry>[] = [
     {
       id: "at",

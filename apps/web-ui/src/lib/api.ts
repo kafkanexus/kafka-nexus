@@ -79,6 +79,7 @@ export class ApiClient {
         0,
       );
     }
+
     const json: unknown = await res.json().catch(() => null);
 
     if (!res.ok) {
@@ -95,6 +96,7 @@ export class ApiClient {
         res.status,
       );
     }
+
     const parsed = z.object({ data: schema }).safeParse(json) as
       { success: true; data: { data: z.output<S> } } | { success: false };
 

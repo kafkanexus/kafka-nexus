@@ -32,6 +32,7 @@ export class TailJanitor implements OnModuleInit, OnApplicationShutdown {
 
   private schedule(delay: number): void {
     if (this.stopped) return;
+
     this.timer = setTimeout(
       () => void this.sweepOnce().finally(() => this.schedule(this.config.tailSweepIntervalMs)),
       delay,
@@ -48,6 +49,7 @@ export class TailJanitor implements OnModuleInit, OnApplicationShutdown {
         const n = await this.manager.consumers(c.id).sweepOrphanedGroups();
 
         if (n > 0) this.logger.log(`removed ${n} orphaned tail group(s) on ${c.id}`);
+
         removed += n;
       } catch {
         /* cluster unavailable right now; the next pass retries */

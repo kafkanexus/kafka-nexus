@@ -6,7 +6,9 @@ export const RoleSchema = z.enum(["viewer", "operator", "admin"]);
 
 export type Role = z.infer<typeof RoleSchema>;
 
-export const ROLE_RANK: Record<Role, number> = { viewer: 1, operator: 2, admin: 3 };
+export const Role = RoleSchema.enum;
+
+export const ROLE_RANK: Record<Role, number> = { [Role.viewer]: 1, [Role.operator]: 2, [Role.admin]: 3 };
 
 export const hasRole = (actual: Role, required: Role): boolean => ROLE_RANK[actual] >= ROLE_RANK[required];
 
@@ -21,6 +23,12 @@ export const MeSchema = z.object({
 
 export type Me = z.infer<typeof MeSchema>;
 
+export const AuditOutcomeSchema = z.enum(["ok", "denied", "error"]);
+
+export type AuditOutcome = z.infer<typeof AuditOutcomeSchema>;
+
+export const AuditOutcome = AuditOutcomeSchema.enum;
+
 export const AuditEntrySchema = z.object({
   id: z.string(),
   at: z.string(),
@@ -29,7 +37,7 @@ export const AuditEntrySchema = z.object({
   action: z.string(),
   cluster: ClusterIdSchema.nullable(),
   target: z.string().nullable(),
-  outcome: z.enum(["ok", "denied", "error"]),
+  outcome: AuditOutcomeSchema,
   /** Non-sensitive facts (config keys changed, partition counts, payload SIZE — never message contents). */
   details: z.record(z.string(), z.unknown()).default({}),
 });

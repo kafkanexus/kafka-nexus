@@ -113,6 +113,7 @@ test("consumer groups: lag per partition matches the broker", async ({ page }) =
 
   await admin.connect();
   const ends = await admin.fetchTopicOffsets(topic);
+
   const committed = new Map(
     (await admin.fetchOffsets({ groupId: group, topics: [topic] }))[0]?.partitions.map((p) => [
       p.partition,
@@ -121,6 +122,7 @@ test("consumer groups: lag per partition matches the broker", async ({ page }) =
   );
 
   await admin.disconnect();
+
   const expected = ends.reduce(
     (n, e) =>
       n +

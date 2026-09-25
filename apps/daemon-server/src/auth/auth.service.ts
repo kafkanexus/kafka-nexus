@@ -1,6 +1,7 @@
 import { timingSafeEqual } from "node:crypto";
 import { Inject, Injectable } from "@nestjs/common";
-import type { Me, Role } from "@kafka-nexus/shared-dto";
+import type { Me } from "@kafka-nexus/shared-dto";
+import { Role } from "@kafka-nexus/shared-dto";
 import { NEXUS_CONFIG, type NexusConfig } from "../config/config";
 import { secretsEqual, sha256 } from "../common/auth";
 
@@ -36,12 +37,13 @@ export class AuthService {
   }
 
   authenticate(token: string | undefined): Principal | undefined {
-    if (!this.authRequired) return { name: "anonymous", role: "admin" };
+    if (!this.authRequired) return { name: "anonymous", role: Role.admin };
 
     if (!token) return undefined;
 
     if (this.config.apiToken && secretsEqual(this.config.apiToken, token))
-      return { name: "shared-token", role: "admin" };
+      return { name: "shared-token", role: Role.admin };
+
     const digest = sha256(token);
     // Check every user (no early exit) so timing doesn't reveal which user matched.
     let found: Principal | undefined;

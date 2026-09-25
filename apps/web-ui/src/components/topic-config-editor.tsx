@@ -49,8 +49,10 @@ export function TopicConfigEditor({ topic, configs }: { topic: string; configs: 
         setNeedsConfirm(e instanceof ApiError && e.body.code === "DESTRUCTIVE_CHANGE_REQUIRES_CONFIRMATION"),
     });
   };
+
   const submit = (opts: { dryRun?: boolean }) =>
     run({ configs: { [key]: value }, dryRun: opts.dryRun ?? false, allowDestructive: false });
+
   const reset = (name: string) => run({ reset: [name], dryRun: false, allowDestructive: false });
 
   const columns: Column<TopicConfigEntry>[] = [
@@ -102,6 +104,7 @@ export function TopicConfigEditor({ topic, configs }: { topic: string; configs: 
     e.preventDefault();
     submit({});
   };
+
   const err = mutation.error instanceof ApiError ? mutation.error : undefined;
 
   return (

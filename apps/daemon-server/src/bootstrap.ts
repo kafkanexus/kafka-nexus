@@ -15,6 +15,7 @@ export async function createApp(options: AppModuleOptions & { quiet?: boolean })
   if (webDir && !existsSync(join(webDir, "index.html"))) {
     throw new Error(`NEXUS_WEB_DIR "${webDir}" does not contain an index.html (was the web UI built?)`);
   }
+
   const app = await NestFactory.create<NestExpressApplication>(AppModule.forRoot(options), {
     logger: options.quiet ? false : ["log", "warn", "error"],
   });
@@ -28,6 +29,7 @@ export async function createApp(options: AppModuleOptions & { quiet?: boolean })
   });
 
   if (webDir) serveWebUi(app, webDir);
+
   app.useWebSocketAdapter(new NexusIoAdapter(app, options.config));
   app.enableShutdownHooks();
 
@@ -51,11 +53,13 @@ function serveWebUi(app: NestExpressApplication, webDir: string): void {
       req.path.startsWith("/api/") ||
       req.path.startsWith("/socket.io") ||
       req.path === "/metrics";
+
     // Only browsers navigating (explicit text/html) get the app shell; `Accept: */*` clients (curl, fetch,
     // Prometheus) must never be served HTML in place of an API answer or a 404.
     const wantsHtml = (req.headers.accept ?? "").includes("text/html");
 
     if (req.method !== "GET" || isApi || !wantsHtml) return next();
+
     res.setHeader("X-Content-Type-Options", "nosniff");
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader("Referrer-Policy", "same-origin");

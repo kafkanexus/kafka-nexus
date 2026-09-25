@@ -62,9 +62,11 @@ describe("ClusterConfigSchema", () => {
         auth: { username: "a", password: "regpass" },
       },
     });
+
     const json = JSON.stringify(toPublicClusterConfig(cfg));
 
     for (const secret of ["hunter2", "PRIVATE KEY", 'pp"', "regpass"]) expect(json).not.toContain(secret);
+
     expect(toPublicClusterConfig(cfg).saslMechanism).toBe("scram-sha-512");
   });
 });

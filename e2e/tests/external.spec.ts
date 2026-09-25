@@ -21,6 +21,7 @@ test("external daemon: dashboard loads, signs in, shows live data", async ({ pag
     await page.getByLabel("NEXUS_API_TOKEN").fill(token);
     await page.getByRole("button", { name: "Unlock" }).click();
   }
+
   await expect(page.getByRole("heading", { name: "default" })).toBeVisible();
   await expect(page.getByText("Live").first()).toBeVisible();
   await page.getByRole("link", { name: "Topics" }).first().click();

@@ -36,6 +36,7 @@ export class SchemaRegistryClient {
     if (opts.auth) {
       this.headers.authorization = `Basic ${Buffer.from(`${opts.auth.username}:${opts.auth.password}`).toString("base64")}`;
     }
+
     this.timeout = opts.requestTimeoutMs ?? 10_000;
     this.fetchImpl = opts.fetchImpl ?? fetch;
   }

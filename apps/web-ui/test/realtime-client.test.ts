@@ -108,6 +108,7 @@ describe("RealtimeClient", () => {
 
       return origEmit(event, payload, cb);
     };
+
     const stop = client.subscribeTopic({ topic: "orders" }, { onMessage: () => {} });
 
     stop();
@@ -141,6 +142,7 @@ describe("RealtimeClient", () => {
 
       return socket;
     };
+
     client.subscribeCluster({ cluster: "default" }, { onStatus: () => {}, onError: rejected });
     expect(rejected).toHaveBeenCalledWith(expect.objectContaining({ code: "RATE_LIMITED" }));
   });

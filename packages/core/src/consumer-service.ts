@@ -5,6 +5,8 @@ import {
   TopicNameSchema,
   type KafkaMessagePayload,
   type TailStart,
+  TopicEndReason,
+  ConsumerGroupState,
 } from "@kafka-nexus/shared-dto";
 import type { KafkaClientManager } from "./client-manager.js";
 import { NexusError, isNexusError, toNexusError } from "./errors.js";
@@ -77,6 +79,7 @@ export class MessageStream implements AsyncIterableIterator<KafkaMessagePayload>
     if (this.finished) return false;
 
     if (this.limit !== undefined && this.enqueued >= this.limit) return false;
+
     this.enqueued++;
 
     if (this.waiter) {
@@ -101,7 +104,7 @@ export class MessageStream implements AsyncIterableIterator<KafkaMessagePayload>
     }
 
     if (this.limit !== undefined && this.enqueued >= this.limit && this.queue.length === 0)
-      void this.close("limit_reached");
+      void this.close(TopicEndReason.limit_reached);
 
     return true;
   }
@@ -109,6 +112,7 @@ export class MessageStream implements AsyncIterableIterator<KafkaMessagePayload>
   /** @internal terminal failure from the consumer. Buffered records are still delivered first. */
   fail(err: NexusError): void {
     if (this.finished) return;
+
     this.error = err;
 
     if (this.waiter && this.queue.length === 0) {
@@ -117,6 +121,7 @@ export class MessageStream implements AsyncIterableIterator<KafkaMessagePayload>
       this.waiter = undefined;
       w.reject(err);
     }
+
     void this.close("error");
   }
 
@@ -135,7 +140,8 @@ export class MessageStream implements AsyncIterableIterator<KafkaMessagePayload>
     if (item) {
       this.deliver();
 
-      if (this.limit !== undefined && this.delivered >= this.limit) void this.close("limit_reached");
+      if (this.limit !== undefined && this.delivered >= this.limit)
+        void this.close(TopicEndReason.limit_reached);
 
       return Promise.resolve({ value: item, done: false });
     }
@@ -169,6 +175,7 @@ export class MessageStream implements AsyncIterableIterator<KafkaMessagePayload>
   /** Idempotent. Resolves once the consumer is stopped and disconnected. */
   close(reason: TailEndReason = "closed"): Promise<void> {
     if (this.closing) return this.closing;
+
     this.finished = true;
     this.endReason = reason;
 
@@ -184,6 +191,7 @@ export class MessageStream implements AsyncIterableIterator<KafkaMessagePayload>
         w.reject(e);
       } else w.resolve({ value: undefined, done: true });
     }
+
     this.closing = (async () => {
       for (const cb of this.closeCallbacks) await cb().catch(() => undefined);
     })();
@@ -261,6 +269,7 @@ export class ConsumerService {
 
     stream.onClose(async () => {
       if (timer) clearTimeout(timer);
+
       this.active.delete(stream);
       await consumer.stop().catch(() => undefined);
       await consumer.disconnect().catch(() => undefined);
@@ -288,6 +297,7 @@ export class ConsumerService {
     options.signal?.addEventListener("abort", () => void stream.close("closed"), { once: true });
 
     if (options.signal?.aborted) void stream.close("closed");
+
     const maxDuration = options.maxDurationMs ?? 60 * 60 * 1000;
 
     if (maxDuration > 0) timer = setTimeout(() => void stream.close("closed"), maxDuration).unref();
@@ -338,6 +348,7 @@ export class ConsumerService {
         details: { topic, partition },
       });
     }
+
     const startOffset = new Map<number, string>();
 
     for (const o of offsets) {
@@ -368,6 +379,7 @@ export class ConsumerService {
     });
     consumer.on(consumer.events.CRASH, ({ payload }) => {
       if (stream.isClosed) return;
+
       stream.fail(
         new NexusError("CONSUMER_DISCONNECTED", "Consumer crashed while tailing", {
           retriable: true,
@@ -389,17 +401,20 @@ export class ConsumerService {
     await consumer.connect();
 
     if (stream.isClosed) return;
+
     await consumer.subscribe({ topics: [topic], fromBeginning: start.type === "earliest" });
     await consumer.run({
       autoCommit: false,
       eachMessage: async ({ partition: p, message }) => {
         if (partition !== undefined && p !== partition) return;
+
         const payload = toMessagePayload(clusterId, topic, p, message, maxPayload);
 
         if (payload.schemaId !== undefined && message.value) {
           // Awaiting here is fine: schemas are compiled once, and failures degrade to `decoded.error`.
           payload.decoded = await this.manager.schemaDecoder(clusterId)?.decode(message.value);
         }
+
         stream.push(payload);
       },
     });
@@ -428,18 +443,26 @@ export class ConsumerService {
   async sweepOrphanedGroups(): Promise<number> {
     const admin = await this.manager.getAdminClient(this.clusterId);
     const { groups } = await admin.listGroups();
+
     const candidates = groups
       .map((g) => g.groupId)
       .filter((id) => id.startsWith(TAIL_GROUP_PREFIX) && !this.ownedGroups.has(id));
 
     if (candidates.length === 0) return 0;
+
     const { groups: described } = await admin.describeGroups(candidates);
+
     // Only members-free groups: another daemon may be tailing right now, and its groups have members.
     const orphans = described
-      .filter((g) => g.members.length === 0 && (g.state === "Empty" || g.state === "Dead"))
+      .filter(
+        (g) =>
+          g.members.length === 0 &&
+          (g.state === ConsumerGroupState.Empty || g.state === ConsumerGroupState.Dead),
+      )
       .map((g) => g.groupId);
 
     if (orphans.length === 0) return 0;
+
     const res = await admin.deleteGroups(orphans);
 
     return res.filter((r) => r.errorCode === 0).length;
@@ -469,6 +492,7 @@ export class ConsumerService {
       } catch {
         return; // admin connection unavailable: nothing more we can do; the group expires on its own
       }
+
       await new Promise((r) => setTimeout(r, this.manager.settleDelayMs * 2));
     }
   }

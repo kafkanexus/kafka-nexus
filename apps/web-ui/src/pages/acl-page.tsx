@@ -36,8 +36,10 @@ export function AclPage() {
     operation: "read",
     permission: "allow",
   });
+
   const set = (k: keyof typeof form) => (e: { target: { value: string } }) =>
     setForm((f) => ({ ...f, [k]: e.target.value }));
+
   const onSubmit = (e: FormEvent) => {
     e.preventDefault();
     create.mutate(form as AclEntry);

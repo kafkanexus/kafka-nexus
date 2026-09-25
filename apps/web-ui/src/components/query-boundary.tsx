@@ -23,6 +23,7 @@ export function TokenPrompt() {
       </div>
     );
   }
+
   const submit = (e: FormEvent) => {
     e.preventDefault();
 

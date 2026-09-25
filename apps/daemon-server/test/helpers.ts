@@ -33,6 +33,7 @@ export async function startDaemon(
   await app.listen(0, "127.0.0.1");
   const base = (await app.getUrl()).replace("[::1]", "127.0.0.1");
   const sockets: Socket[] = [];
+
   const call = async (method: string, path: string, body?: unknown, headers: Record<string, string> = {}) => {
     const res = await fetch(`${base}${path}`, {
       method,
@@ -63,6 +64,7 @@ export async function startDaemon(
     },
     async close() {
       for (const s of sockets) s.close();
+
       await app.close();
     },
   };
@@ -76,6 +78,7 @@ export const waitFor = async (cond: () => boolean, ms = 3000) => {
 
   while (!cond()) {
     if (Date.now() - start > ms) throw new Error("waitFor timed out");
+
     await new Promise((r) => setTimeout(r, 10));
   }
 };

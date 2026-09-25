@@ -76,6 +76,7 @@ export class FakeKafkaCluster {
     const n = this.hidden.get(topic);
 
     if (!n) return false;
+
     this.hidden.set(topic, n - 1);
 
     return true;
@@ -119,6 +120,7 @@ export class FakeKafkaCluster {
       throw namedError("KafkaJSConnectionError", "Connection error: ECONNREFUSED broker-1:9092", {
         retriable: true,
       });
+
     const queue = this.failures.get(method);
     const err = queue?.shift();
 
@@ -135,6 +137,7 @@ export class FakeKafkaCluster {
     for (const [k, v] of Object.entries(DEFAULT_TOPIC_CONFIGS)) configs.set(k, { value: v, source: 5 });
 
     for (const [k, v] of Object.entries(opts.configs ?? {})) configs.set(k, { value: v, source: 1 });
+
     this.topics.set(name, {
       replicationFactor: opts.replicationFactor ?? 1,
       replicas: [],
@@ -155,6 +158,7 @@ export class FakeKafkaCluster {
     const log = t?.partitions[partition];
 
     if (!t || !log) throw new Error(`fake: no such topic-partition ${topic}-${partition}`);
+
     const buf = (v: string | Buffer | null | undefined) =>
       v == null ? null : Buffer.isBuffer(v) ? v : Buffer.from(v);
 
@@ -195,6 +199,7 @@ export class FakeKafkaCluster {
     const g = this.groups.get(groupId) ?? this.addGroup(groupId);
 
     if (!g.committed.has(topic)) g.committed.set(topic, new Map());
+
     g.committed.get(topic)!.set(partition, String(offset));
   }
 
@@ -273,6 +278,7 @@ class FakeAdmin {
         type: "UNKNOWN_TOPIC_OR_PARTITION",
         code: 3,
       });
+
     this.targets.add(topic);
 
     // A metadata refresh covering a target that no longer exists fails for the whole client.
@@ -284,6 +290,7 @@ class FakeAdmin {
         });
       }
     }
+
     const t = this.c.topics.get(topic);
 
     if (!t) throw namedError("KafkaJSProtocolError", "unknown topic", { type: "UNKNOWN_TOPIC_OR_PARTITION" });
@@ -335,6 +342,7 @@ class FakeAdmin {
     const s = this.c.staleConfigs.get(topic);
 
     if (!s || s.remaining <= 0) return current;
+
     s.remaining--;
 
     return s.entries;
@@ -353,6 +361,7 @@ class FakeAdmin {
 
       if (!t)
         throw namedError("KafkaJSProtocolError", "unknown topic", { type: "UNKNOWN_TOPIC_OR_PARTITION" });
+
       const entries = Object.fromEntries(r.configEntries.map((e) => [e.name, e.value]));
 
       this.c.alterCalls.push({ validateOnly: !!validateOnly, topic: r.name, entries });
@@ -399,6 +408,7 @@ class FakeAdmin {
           { type: "INVALID_REPLICATION_FACTOR" },
         );
       }
+
       this.c.addTopic(t.topic, {
         partitions: t.numPartitions,
         replicationFactor: t.replicationFactor,
@@ -406,6 +416,7 @@ class FakeAdmin {
       });
 
       if (this.c.propagationDelay > 0) this.c.hidden.set(t.topic, this.c.propagationDelay);
+
       created = true;
     }
 
@@ -479,6 +490,7 @@ class FakeAdmin {
 
     for (const r of this.c.reassigning) {
       if (wanted && !wanted.includes(r.topic)) continue;
+
       byTopic.set(r.topic, [...(byTopic.get(r.topic) ?? []), r]);
     }
 
@@ -512,6 +524,7 @@ class FakeAdmin {
       throw namedError("KafkaJSProtocolError", "No Authorizer is configured on the broker", {
         type: "SECURITY_DISABLED",
       });
+
     const groups = new Map<string, Array<Record<string, number | string>>>();
 
     for (const a of this.c.acls.filter((x) => this.aclMatches(x, filter))) {
@@ -544,6 +557,7 @@ class FakeAdmin {
       throw namedError("KafkaJSProtocolError", "No Authorizer is configured on the broker", {
         type: "SECURITY_DISABLED",
       });
+
     this.c.acls.push(...acl);
 
     return true;
@@ -629,6 +643,7 @@ function encodeAssignment(a: Record<string, number[]>): Buffer {
   for (const [topic, partitions] of Object.entries(a)) {
     parts.push(i16(topic.length), Buffer.from(topic), i32(partitions.length), ...partitions.map(i32));
   }
+
   parts.push(i32(-1)); // null userData
 
   return Buffer.concat(parts);
@@ -686,6 +701,7 @@ export class FakeConsumer {
     const t = this.c.topics.get(this.topic!);
 
     if (!t) throw namedError("KafkaJSProtocolError", "unknown topic", { type: "UNKNOWN_TOPIC_OR_PARTITION" });
+
     this.c.consumers.add(this);
     t.partitions.forEach((_, p) =>
       this.positions.set(p, this.fromBeginning ? t.low[p]! : this.c.high(this.topic!, p)),
@@ -710,6 +726,7 @@ export class FakeConsumer {
     for (const { topic, partitions } of list) {
       for (const p of partitions ?? [...this.positions.keys()]) this.pausedPartitions.delete(`${topic}:${p}`);
     }
+
     void this.pump();
   }
   async stop() {
@@ -718,6 +735,7 @@ export class FakeConsumer {
   /** Delivers everything available to unpaused partitions. */
   async pump(): Promise<void> {
     if (this.pumping || this.stopped || !this.eachMessage || !this.topic) return;
+
     this.pumping = true;
 
     try {
@@ -782,6 +800,7 @@ export class FakeProducer {
         });
       }
     }
+
     const t = this.c.topics.get(topic);
 
     if (!t)
@@ -798,6 +817,7 @@ export class FakeProducer {
 
       if (!t.partitions[partition])
         throw namedError("KafkaJSProtocolError", "unknown partition", { type: "UNKNOWN_TOPIC_OR_PARTITION" });
+
       const offset = this.c.high(topic, partition);
 
       this.c.produce(topic, partition, {

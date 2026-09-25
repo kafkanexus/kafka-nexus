@@ -20,6 +20,7 @@ export function setApiToken(token: string | undefined): void {
   } catch {
     /* storage unavailable */
   }
+
   listeners.forEach((l) => l());
 }
 

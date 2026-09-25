@@ -1,5 +1,6 @@
 import { Inject, Injectable, Logger, type OnApplicationShutdown, type OnModuleInit } from "@nestjs/common";
 import type { ClusterStatus, HistoryPoint } from "@kafka-nexus/shared-dto";
+import { ConnectionState } from "@kafka-nexus/shared-dto";
 import { ClusterService } from "../cluster/cluster.service";
 import { NEXUS_CONFIG, type NexusConfig } from "../config/config";
 import { MetricsService } from "./metrics.service";
@@ -65,6 +66,7 @@ export class MetricsCollector implements OnModuleInit, OnApplicationShutdown {
 
   private schedule(delay: number): void {
     if (this.stopped) return;
+
     this.timer = setTimeout(() => {
       void this.collectOnce().finally(() => this.schedule(this.config.metricsIntervalMs));
     }, delay);
@@ -74,6 +76,7 @@ export class MetricsCollector implements OnModuleInit, OnApplicationShutdown {
   /** One sampling pass over all clusters. Safe to call directly (tests); skips if a pass is running. */
   async collectOnce(): Promise<void> {
     if (this.running) return;
+
     this.running = true;
 
     try {
@@ -94,6 +97,7 @@ export class MetricsCollector implements OnModuleInit, OnApplicationShutdown {
   private async sampleCluster(clusterId: string): Promise<void> {
     const started = Date.now();
     const status = await this.metrics.getClusterStatus(clusterId);
+
     const snap: ClusterSnapshot = {
       at: started,
       durationMs: 0,
@@ -106,7 +110,7 @@ export class MetricsCollector implements OnModuleInit, OnApplicationShutdown {
       topicRates: {},
     };
 
-    if (status.state !== "unavailable") {
+    if (status.state !== ConnectionState.unavailable) {
       const admin = this.clusters.admin(clusterId);
       const topics = await admin.listTopics();
 
@@ -117,10 +121,12 @@ export class MetricsCollector implements OnModuleInit, OnApplicationShutdown {
         snap.underReplicated += t.underReplicatedPartitions;
         snap.offline += t.offlinePartitions;
       }
+
       const names = topics
         .filter((t) => !t.isInternal)
         .map((t) => t.name)
         .slice(0, MAX_TOPICS_SAMPLED);
+
       const ends = await admin.topicLogEndTotals(names);
       const tmap = this.throughput.get(clusterId) ?? new Map();
 
@@ -137,6 +143,7 @@ export class MetricsCollector implements OnModuleInit, OnApplicationShutdown {
           entry.series.push(started, Number(rate.toFixed(3)));
           snap.topicRates[name] = rate;
         }
+
         entry.last = { end, t: started };
       }
 
@@ -145,9 +152,11 @@ export class MetricsCollector implements OnModuleInit, OnApplicationShutdown {
       const groups = (await admin.listConsumerGroups())
         .filter((g) => !g.groupId.startsWith(TAIL_GROUP_PREFIX))
         .slice(0, MAX_GROUPS_SAMPLED);
+
       const gmap = this.lag.get(clusterId) ?? new Map();
 
       this.lag.set(clusterId, gmap);
+
       const lags = await Promise.all(
         groups.map((g) =>
           admin
@@ -159,6 +168,7 @@ export class MetricsCollector implements OnModuleInit, OnApplicationShutdown {
 
       for (const r of lags) {
         if (!r) continue;
+
         const series = gmap.get(r[0]) ?? new TimeSeries(this.config.metricsRetentionPoints);
 
         gmap.set(r[0], series);
@@ -168,6 +178,7 @@ export class MetricsCollector implements OnModuleInit, OnApplicationShutdown {
 
       for (const g of [...gmap.keys()]) if (!groups.some((x) => x.groupId === g)) gmap.delete(g);
     }
+
     snap.durationMs = Date.now() - started;
     this.snapshots.set(clusterId, snap);
   }

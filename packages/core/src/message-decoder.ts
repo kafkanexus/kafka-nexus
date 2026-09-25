@@ -84,6 +84,7 @@ export function toMessagePayload(
       });
     }
   }
+
   const timestampMs = Number(msg.timestamp);
   const safeMs = Number.isFinite(timestampMs) ? timestampMs : 0;
 

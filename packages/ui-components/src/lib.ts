@@ -10,6 +10,7 @@ export function formatCount(n: number | string): string {
   if (!Number.isFinite(v)) return String(n);
 
   if (Math.abs(v) < 10_000) return v.toLocaleString("en-US");
+
   const units: Array<[number, string]> = [
     [1e12, "T"],
     [1e9, "B"],
@@ -25,6 +26,7 @@ export function formatCount(n: number | string): string {
 
 export function formatBytes(n: number): string {
   if (n < 1024) return `${n} B`;
+
   const units = ["KiB", "MiB", "GiB", "TiB"];
   let v = n / 1024;
   let i = 0;

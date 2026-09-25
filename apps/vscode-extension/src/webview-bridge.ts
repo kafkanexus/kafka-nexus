@@ -5,6 +5,7 @@ import {
   WebviewToHostSchema,
   type ApiErrorBody,
   type HostToWebview,
+  WsState,
 } from "@kafka-nexus/shared-dto";
 import { parseDaemonUrl } from "./daemon-url";
 
@@ -50,9 +51,11 @@ export class WebviewBridge {
 
   async handleMessage(raw: unknown): Promise<void> {
     if (this.disposed) return;
+
     const parsed = WebviewToHostSchema.safeParse(raw);
 
     if (!parsed.success) return; // not part of the protocol: ignore silently
+
     const msg = parsed.data;
 
     switch (msg.type) {
@@ -108,6 +111,7 @@ export class WebviewBridge {
         },
         body: payload,
       });
+
       const text = await res.text();
       let json: unknown = null;
 
@@ -126,6 +130,7 @@ export class WebviewBridge {
           };
         }
       }
+
       this.send({
         type: "http.result",
         id,
@@ -148,7 +153,9 @@ export class WebviewBridge {
 
       return;
     }
+
     const factory = this.deps.socketFactory ?? ((url, o) => io(url, o as never));
+
     const socket = factory(`${this.base}${WS_NAMESPACE}`, {
       transports: ["websocket"],
       reconnectionDelayMax: 10_000,
@@ -156,14 +163,16 @@ export class WebviewBridge {
     });
 
     this.socket = socket;
-    socket.on("connect", () => this.send({ type: "ws.state", state: "connect" }));
-    socket.on("disconnect", (reason: string) => this.send({ type: "ws.state", state: "disconnect", reason }));
+    socket.on("connect", () => this.send({ type: "ws.state", state: WsState.connect }));
+    socket.on("disconnect", (reason: string) =>
+      this.send({ type: "ws.state", state: WsState.disconnect, reason }),
+    );
     socket.on("connect_error", (e: Error) => {
       const unauthorized = e.message === "UNAUTHORIZED";
 
       this.send({
         type: "ws.state",
-        state: "connect_error",
+        state: WsState.connect_error,
         message: unauthorized ? "UNAUTHORIZED" : "Cannot reach daemon",
       });
 
@@ -197,6 +206,7 @@ export class WebviewBridge {
         },
       });
     }
+
     socket.timeout(ACK_TIMEOUT_MS).emit(event, payload ?? {}, (err: Error | null, response: unknown) => {
       this.send({
         type: "ws.ack",
@@ -216,6 +226,7 @@ export class WebviewBridge {
       this.socket.disconnect();
       this.socket.connect();
     }
+
     this.send({ type: "token.changed" });
   }
 

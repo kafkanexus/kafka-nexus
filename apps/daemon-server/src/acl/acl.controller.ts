@@ -6,6 +6,7 @@ import {
   type AclEntry,
   type AclFilter,
   type ClusterQuery,
+  Role,
 } from "@kafka-nexus/shared-dto";
 import { Audited } from "../audit/audit.decorator";
 import { ClusterService } from "../cluster/cluster.service";
@@ -14,6 +15,7 @@ import { ZodPipe } from "../common/zod.pipe";
 
 const clusterQuery = () => new ZodPipe(ClusterQuerySchema);
 const listQuery = () => new ZodPipe(ClusterQuerySchema.extend(AclFilterSchema.shape));
+
 const describe = (r: { body: unknown }) => {
   const b = (r.body ?? {}) as Record<string, unknown>;
 
@@ -30,7 +32,7 @@ const describe = (r: { body: unknown }) => {
 
 /** ACL management. Admin only. The broker must have an authorizer (else 501 NOT_SUPPORTED). */
 @Controller("acls")
-@Requires("admin")
+@Requires(Role.admin)
 export class AclController {
   constructor(@Inject(ClusterService) private readonly clusters: ClusterService) {}
 

@@ -3,11 +3,13 @@ import { expect, test, type Page } from "@playwright/test";
 import { seedTopic, startDaemon, uniq, type Daemon } from "../support/stack.ts";
 
 const hash = (t: string) => `sha256:${createHash("sha256").update(t).digest("hex")}`;
+
 const TOKENS = {
   viewer: "e2e-viewer-token-aaaaaaaaaa",
   operator: "e2e-operator-token-bbbbbbbb",
   admin: "e2e-admin-token-cccccccccc",
 };
+
 const USERS = JSON.stringify([
   { name: "vera", role: "viewer", tokenHash: hash(TOKENS.viewer) },
   { name: "omar", role: "operator", tokenHash: hash(TOKENS.operator) },

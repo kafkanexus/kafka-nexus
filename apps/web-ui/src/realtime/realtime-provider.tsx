@@ -66,6 +66,7 @@ export function useClusterStatusStream(
 
   useEffect(() => {
     if (!enabled || !cluster) return;
+
     setState({});
 
     return client.subscribeCluster(
@@ -87,6 +88,7 @@ export function useConsumerLagStream(
 
   useEffect(() => {
     if (!cluster || !groupId) return;
+
     setState({});
 
     return client.subscribeLag(
@@ -133,16 +135,20 @@ export function useTopicStream(params: TopicSubscribeInput | null, capacity = 20
 
       return;
     }
+
     const p = JSON.parse(key) as TopicSubscribeInput;
 
     setStatus("starting");
     setError(undefined);
     setGap(false);
+
     const flush = setInterval(() => {
       if (!dirty.current) return;
+
       dirty.current = false;
       setView({ messages: buffer.current.snapshot(), evicted: buffer.current.evicted });
     }, FLUSH_INTERVAL_MS);
+
     const unsubscribe = client.subscribeTopic(p, {
       onSubscribed: ({ resumed }) => {
         setStatus("streaming");

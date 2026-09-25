@@ -1,6 +1,18 @@
 import { z } from "zod";
 import { ConsumerGroupIdSchema, OffsetSchema, PartitionIdSchema } from "./common.js";
 
+/**
+ * Group states as reported by the broker. The wire value stays a free string (brokers and future Kafka versions
+ * may add states); these are the ones the platform reasons about.
+ */
+export const ConsumerGroupState = {
+  Stable: "Stable",
+  Empty: "Empty",
+  Dead: "Dead",
+  PreparingRebalance: "PreparingRebalance",
+  CompletingRebalance: "CompletingRebalance",
+} as const;
+
 export const ConsumerGroupSummarySchema = z.object({
   groupId: ConsumerGroupIdSchema.or(z.string()),
   protocolType: z.string(),

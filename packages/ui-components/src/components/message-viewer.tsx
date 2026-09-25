@@ -58,6 +58,7 @@ export function MessageViewer({
 }: MessageViewerProps) {
   const scrollRef = useRef<HTMLDivElement>(null);
   const [selectedKey, setSelectedKey] = useState<string | null>(null);
+
   const selected = useMemo(
     () => messages.find((m) => messageKey(m) === selectedKey) ?? null,
     [messages, selectedKey],
@@ -134,6 +135,7 @@ export function MessageViewer({
                         setSelectedKey(key);
                       } else if (e.key === "ArrowDown" || e.key === "ArrowUp") {
                         e.preventDefault();
+
                         const sib =
                           e.key === "ArrowDown"
                             ? e.currentTarget.nextElementSibling
@@ -179,6 +181,7 @@ export function MessageDetail({ message }: { message: KafkaMessagePayload }) {
   const decoded = message.decoded;
   const showDecoded = view === "decoded" && !!decoded?.json;
   const value = showDecoded ? decoded!.json! : formatMessageData(message.value, message.valueFormat);
+
   const copy = () => {
     try {
       void navigator.clipboard?.writeText(value);

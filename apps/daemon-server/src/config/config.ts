@@ -123,7 +123,9 @@ function formatIssues(prefix: string, err: z.ZodError): string {
 /** Resolves `ca`/`cert`/`key` given as `file:` paths into PEM contents. */
 function resolveFileRefs(raw: unknown): unknown {
   if (!raw || typeof raw !== "object") return raw;
+
   const cfg = structuredClone(raw) as { ssl?: Record<string, unknown> };
+
   const read = (v: unknown) =>
     typeof v === "string" && v.startsWith("file:") ? readFileSync(v.slice(5), "utf8") : v;
 
@@ -141,6 +143,7 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): NexusConfig {
   const parsed = EnvSchema.safeParse(env);
 
   if (!parsed.success) throw new ConfigError(formatIssues("Invalid environment", parsed.error));
+
   const e = parsed.data;
 
   let rawClusters: unknown[];
@@ -193,12 +196,15 @@ export function loadConfig(env: NodeJS.ProcessEnv = process.env): NexusConfig {
     } catch {
       throw new ConfigError(`clusters[${i}]: unreadable certificate/key file reference`);
     }
+
     const r = ClusterConfigSchema.safeParse(resolved);
 
     if (!r.success)
       throw new ConfigError(formatIssues(`Invalid cluster configuration (clusters[${i}])`, r.error));
+
     clusters.push(r.data);
   }
+
   const ids = clusters.map((c) => c.id);
 
   if (new Set(ids).size !== ids.length) throw new ConfigError("Cluster ids must be unique");
@@ -247,12 +253,15 @@ function loadUsers(e: z.infer<typeof EnvSchema>): UserEntry[] {
       `Could not read users: ${err instanceof SyntaxError ? "invalid JSON" : "unreadable file"}`,
     );
   }
+
   const parsed = z.array(UserEntrySchema).safeParse(raw);
 
   if (!parsed.success) throw new ConfigError(formatIssues("Invalid users configuration", parsed.error));
+
   const names = parsed.data.map((u) => u.name);
 
   if (new Set(names).size !== names.length) throw new ConfigError("User names must be unique");
+
   const hashes = parsed.data.map((u) => u.tokenHash);
 
   if (new Set(hashes).size !== hashes.length) throw new ConfigError("Two users share the same token");

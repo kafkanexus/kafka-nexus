@@ -29,6 +29,7 @@ export function Sparkline({
   if (points.length < 2) {
     return <span className={cn("text-xs text-muted-foreground", className)}>{label}: collecting data…</span>;
   }
+
   const values = points.map((p) => p.value);
   const min = Math.min(...values);
   const max = Math.max(...values);
@@ -36,12 +37,14 @@ export function Sparkline({
   const t0 = points[0]!.t;
   const tSpan = points[points.length - 1]!.t - t0 || 1;
   const pad = 2;
+
   const coords = points.map((p) => {
     const x = pad + ((p.t - t0) / tSpan) * (width - pad * 2);
     const y = height - pad - ((p.value - min) / span) * (height - pad * 2);
 
     return `${x.toFixed(1)},${y.toFixed(1)}`;
   });
+
   const latest = values[values.length - 1]!;
   const summary = `${label}: latest ${format(latest)}, min ${format(min)}, max ${format(max)} over ${points.length} samples`;
 

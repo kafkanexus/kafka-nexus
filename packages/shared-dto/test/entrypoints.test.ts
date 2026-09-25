@@ -6,6 +6,7 @@ import { describe, expect, it } from "vitest";
 describe("published entry points load in real Node (not just under a bundler/Vitest)", () => {
   const dist = join(__dirname, "../dist");
   const built = existsSync(join(dist, "index.js")) && existsSync(join(dist, "index.cjs"));
+
   const run = (args: string[]) =>
     execFileSync(process.execPath, args, { cwd: join(__dirname, ".."), encoding: "utf8" }).trim();
 
@@ -15,6 +16,7 @@ describe("published entry points load in real Node (not just under a bundler/Vit
       "-e",
       'const m = await import("./dist/index.js"); console.log(Object.keys(m).sort().join(","))',
     ]);
+
     const cjs = run(["-e", 'console.log(Object.keys(require("./dist/index.cjs")).sort().join(","))']);
 
     expect(esm).toBe(cjs);

@@ -8,8 +8,10 @@ import { harness, topic } from "./harness";
 
 const me = (role: "viewer" | "operator" | "admin", readOnly = false) =>
   vi.fn(async () => ({ name: `${role}-user`, role, authRequired: true, readOnly }));
+
 /** Form controls stay disabled until the caller's role has loaded. */
 const ready = (label: string | RegExp) => waitFor(() => expect(screen.getByLabelText(label)).toBeEnabled());
+
 const acl = {
   resourceType: "topic",
   resourceName: "orders",
@@ -341,6 +343,7 @@ describe("history charts", () => {
   it("shows lag and throughput trends when history exists", async () => {
     const points = [0, 1, 2, 3].map((i) => ({ t: i * 15000, value: i * 10 }));
     const lagHistory = vi.fn(async () => ({ groupId: "billing", intervalMs: 15000, points }));
+
     const { socket } = harness(
       { lagHistory, throughputHistory: vi.fn(async () => ({ topic: "orders", intervalMs: 15000, points })) },
       "/topics/orders",
