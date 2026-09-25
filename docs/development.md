@@ -99,7 +99,9 @@ The **Release** workflow verifies the tag equals the package version, runs the c
 | `ci.yml`          | every push / PR       | boundaries, format, lint, typecheck, build, tests, dependency audit, packaging; browser e2e against a Kafka service; Docker image build + refuses-unauthenticated + healthy compose stack |
 | `integration.yml` | main, nightly, manual | secured Kafka, 3-broker cluster (incl. outage), Schema Registry                                                                                                                           |
 | `release.yml`     | version tags          | release artifacts, GHCR image, optional npm publish                                                                                                                                       |
-| Dependabot        | weekly                | npm, GitHub Actions, Docker                                                                                                                                                               |
+| Dependabot        | weekly                | npm and Docker: minor/patch only (majors are manual, see below); GitHub Actions: all versions                                                                                             |
+
+**Major upgrades are manual.** Dependabot proposes minor and patch updates for npm and Docker only: a major (TypeScript, ESLint, Tailwind, Vitest, NestJS, ...) needs code changes a bot cannot make, so its PR would never go green by itself. To take one, run `pnpm up <package>@latest`, fix what breaks, and run the full gate (`pnpm lint && pnpm typecheck && pnpm test && pnpm build`, plus `pnpm e2e` for UI tooling). Keep `@types/node` and the Docker base image on the Node major from `.nvmrc`.
 
 ## Working with Claude Code
 

@@ -4,13 +4,23 @@ updates:
     directory: /
     schedule: { interval: weekly }
     open-pull-requests-limit: 10
+    # Major versions (TypeScript, ESLint, Tailwind, Vitest, NestJS, the Node typings, ...) each need a deliberate
+    # migration and a full gate, so they are upgraded by hand. A bot PR for one can never go green on its own.
+    ignore:
+      - dependency-name: "*"
+        update-types: ["version-update:semver-major"]
     groups:
       nest: { patterns: ["@nestjs/*"] }
       testing: { patterns: ["vitest*", "@vitest/*", "@playwright/*", "@testing-library/*", "jsdom"] }
       lint: { patterns: ["eslint*", "@eslint/*", "typescript-eslint", "prettier", "globals"] }
+  # Action majors are safe to review: CI exercises every workflow on the PR itself.
   - package-ecosystem: github-actions
     directory: /
     schedule: { interval: weekly }
   - package-ecosystem: docker
     directory: /
     schedule: { interval: weekly }
+    # The base image follows the Node major in .nvmrc (22 LTS); moving to another major is a deliberate change.
+    ignore:
+      - dependency-name: node
+        update-types: ["version-update:semver-major"]
