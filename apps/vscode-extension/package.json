@@ -51,7 +51,7 @@
   "dependencies": {
     "@kafka-nexus/shared-dto": "workspace:*",
     "socket.io-client": "^4.8.3",
-    "zod": "^4.6.5"
+    "zod": "^4.6.7"
   },
   "devDependencies": {
     "@kafka-nexus/config": "workspace:*",
