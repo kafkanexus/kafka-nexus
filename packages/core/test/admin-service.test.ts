@@ -240,6 +240,61 @@ describe("AdminService topic configs", () => {
     });
   });
 
+  it("never merges against a lagging broker's old overrides (KRaft sends each read to a random broker)", async () => {
+    const { cluster, admin } = setup();
+
+    cluster.addTopic("t", { configs: { "max.message.bytes": "2000000", "retention.ms": "86400000" } });
+    cluster.laggingBrokerReads = 3;
+    await admin.updateTopicConfigs("t", { "retention.ms": "172800000" });
+    // The read this reset merges against lands on the lagging broker: without read-your-writes it re-sent the
+    // old retention.ms and silently reverted the edit above (seen on a real 3-broker cluster).
+    const reset = await admin.updateTopicConfigs("t", {}, { reset: ["max.message.bytes"] });
+
+    expect(cluster.alterCalls.at(-1)!.entries).toEqual({ "retention.ms": "172800000" });
+    expect(reset.configs!.overrides).toEqual({ "retention.ms": "172800000" });
+    expect((await admin.getTopicConfigs("t")).overrides).toEqual({ "retention.ms": "172800000" });
+  });
+
+  it("does not skip a reset because a lagging broker has not seen the override yet", async () => {
+    const { cluster, admin } = setup();
+
+    cluster.addTopic("t");
+    cluster.laggingBrokerReads = 3;
+    await admin.updateTopicConfigs("t", { "max.message.bytes": "2000000" });
+    const reset = await admin.updateTopicConfigs("t", {}, { reset: ["max.message.bytes"] });
+
+    expect(reset).toMatchObject({ applied: true, changes: [{ key: "max.message.bytes", to: null }] });
+    expect(cluster.alterCalls.at(-1)!.entries).toEqual({});
+  });
+
+  it("lets a change made outside this process win once no broker agrees with our last write", async () => {
+    const { cluster, admin } = setup();
+
+    cluster.addTopic("t");
+    await admin.updateTopicConfigs("t", { "retention.ms": "1209600000" });
+    cluster.topics.get("t")!.configs.set("retention.ms", { value: "2419200000", source: 1 }); // kafka-configs.sh
+
+    expect((await admin.getTopicConfigs("t")).overrides).toEqual({ "retention.ms": "2419200000" });
+    const r = await admin.updateTopicConfigs("t", { "max.message.bytes": "2000000" });
+
+    expect(r.configs!.overrides).toEqual({ "retention.ms": "2419200000", "max.message.bytes": "2000000" });
+  });
+
+  it("edits a just-created topic even when the first config read hits a broker that does not know it yet", async () => {
+    const { cluster, admin } = setup();
+
+    await admin.createTopic({
+      name: "t",
+      partitions: 1,
+      replicationFactor: 1,
+      configs: { "retention.ms": "86400000" },
+    });
+    cluster.hidden.set("t", 3); // more misses than withAdmin's own unknown-topic retry absorbs
+    const r = await admin.updateTopicConfigs("t", { "max.message.bytes": "2000000" });
+
+    expect(r.configs!.overrides).toEqual({ "retention.ms": "86400000", "max.message.bytes": "2000000" });
+  });
+
   it("supports arbitrary future config keys", async () => {
     const { cluster, admin } = setup();
 

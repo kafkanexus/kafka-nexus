@@ -35,7 +35,8 @@ description: Kafka correctness reference for Kafka Nexus (offsets, ISR/replicati
 ## Real-broker pitfalls (each has a regression test)
 
 - **Shared client poisoning:** admin `fetchTopicOffsets` and producer `send` add topics to the client's permanent metadata targets; once a topic is deleted every later call fails. `KafkaClientManager.withAdmin` and the producer retry loop recycle the client on `UNKNOWN_TOPIC_OR_PARTITION`.
-- **Eventual consistency (multi-broker):** after create / alter / delete other brokers still serve the old state; `createTopics` returns `false` for its own retried request. Check existence first; poll (bounded) until visible (`untilReadable`, `untilConfigsApplied`; delete waits for the listing).
+- **Eventual consistency (multi-broker):** after create / alter / delete other brokers still serve the old state; `createTopics` returns `false` for its own retried request. Check existence first; poll (bounded) until visible (`untilReadable`, `readTopicConfigs`; delete waits for the listing).
+- **Non-monotonic config reads (KRaft):** KafkaJS sends every `DescribeConfigs`/`AlterConfigs` to the metadata "controller", which a KRaft broker reports as a _random_ live broker, so a fresh read can be followed by a stale one. Never merge against a single read: `AdminService` remembers its last written override set per topic (`CONFIG_WRITE_MEMORY_MS`) and `readTopicConfigs` re-reads until a broker agrees. The fake's `laggingBrokerReads` reproduces it.
 - **Leader-election window:** offsets right after `createPartitions` give `NOT_LEADER_FOR_PARTITION`; wait until readable.
 - **`deleteGroups` returns codes** (`GROUP_NOT_EMPTY` = 68 right after LeaveGroup): inspect and retry; sweep orphaned `kafka-nexus-tail-*` groups (member-less and not owned by a live stream).
 - **`KafkaJSAggregateError.errors[]`** holds the real protocol errors from `createTopics`.
@@ -44,7 +45,7 @@ description: Kafka correctness reference for Kafka Nexus (offsets, ISR/replicati
 ## Payloads
 
 - Key/value/header bytes → UTF-8 text when valid, else base64; truncated at a per-message cap (flag `truncated`). Never throw on a bad record.
-- **Confluent wire format**: byte 0 = `0x00`, bytes 1–4 = big-endian schema id → `schemaId`. Decoding Avro/Protobuf payloads (needs the registry schema + a decoder) is not implemented; the registry client can already fetch schemas by subject/id.
+- **Confluent wire format**: byte 0 = `0x00`, bytes 1–4 = big-endian schema id → `schemaId`. `SchemaDecoder` (`packages/core/src/schema-decoder.ts`) decodes Avro, Protobuf (message-index path after the schema id) and JSON Schema payloads with schemas fetched from the registry, compiled once per id; it never throws (failures become `{ error }`).
 
 ## Errors (`toNexusError`)
 

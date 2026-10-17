@@ -41,10 +41,38 @@ See [Architecture](architecture.md) for the dependency rules (enforced by lint a
 | `pnpm check:boundaries`                              | Package dependency rules.                                                                                                                                                                                 |
 | `pnpm docs:check`                                    | Fails if `docs/openapi.json` is stale (`pnpm docs:openapi` regenerates it).                                                                                                                               |
 | `pnpm e2e`                                           | Browser tests against a real Kafka on `KAFKA_BROKERS` (default `localhost:9092`). Needs `pnpm build` first and Playwright's Chromium (`pnpm --filter @kafka-nexus/e2e exec playwright install chromium`). |
-| `pnpm e2e:screens`                                   | Regenerate `docs/images/*.png` from the real UI.                                                                                                                                                          |
-| `pnpm release:pack`                                  | Build the npm tarballs into `release/`.                                                                                                                                                                   |
+| `pnpm e2e:screens`                                   | Regenerate `docs/images/*.png` from the real UI against a Kafka you started (`make screens` does everything, including the secured broker the ACL screenshots need).                                      |
+| `pnpm release:pack`                                  | Build the npm tarballs into `release/` (`RELEASE_DIR` packs elsewhere; the directory is emptied first).                                                                                                   |
+| `make ci`                                            | The whole CI pipeline on this machine (see [Local CI](#local-ci)). `make` lists every target.                                                                                                             |
 
-The full gate before you push: `pnpm format:check && pnpm lint && pnpm typecheck && pnpm build && pnpm test` (plus `pnpm docs:check`). A pre-commit hook formats staged files.
+The full gate before you push is `make ci`. Without Docker, run at least `pnpm format:check && pnpm lint && pnpm typecheck && pnpm build && pnpm test && pnpm docs:check`.
+
+**Git hooks** (installed by `pnpm install`; `make hooks` reinstalls them): the pre-commit hook runs ESLint `--fix` and Prettier on the staged files only, then the package-boundary check. It takes seconds. `git commit --no-verify` skips it once.
+
+## Local CI
+
+`scripts/ci-local.sh` runs the GitHub workflows' jobs on your machine, step for step, so a change is proven before it is pushed and costs no Actions minutes. When a workflow changes, change the script with it. The `Makefile` wraps it:
+
+| Target             | Mirrors           | What it runs                                                                                                                                                                                            |
+| ------------------ | ----------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------- |
+| `make ci`          | `ci.yml`          | `quality`, `docker`, `e2e` below, in that order                                                                                                                                                         |
+| `make quality`     | `ci.yml` quality  | install (frozen lockfile) → boundaries → format → lint → typecheck → build → `docs:check` → unit/integration tests → `pnpm audit` (critical) → npm tarballs + `.vsix`                                   |
+| `make docker`      | `ci.yml` docker   | `docker build -t kafka-nexus:ci-local .` → the image refuses to start without authentication → the compose stack becomes healthy, serves the dashboard and answers `401` to an unauthenticated API call |
+| `make e2e`         | `ci.yml` e2e      | Playwright browser tests against a throwaway single-node Kafka                                                                                                                                          |
+| `make integration` | `integration.yml` | `cluster` (3 brokers: RF=3, reassignment, a real broker outage), `registry` (Avro, Protobuf, JSON Schema decoding), `secure` (SASL_SSL, SCRAM, PLAIN, OAUTHBEARER, ACLs)                                |
+| `make ci-all`      | both              | everything; what a release should pass                                                                                                                                                                  |
+| `make screens`     | (no workflow)     | regenerates every `docs/images/*.png` (dashboard in both themes, ACLs on the secured broker, the VS Code webview); review and commit the changed images                                                 |
+
+How it behaves:
+
+- **Jobs run one at a time and stop at the first failure.** Each prints `PASS`/`FAIL <job> (<seconds>)`, then `ALL PASSED`. Every job runs as its own process, so any failing step fails the job. The exit code is non-zero on failure.
+- **Every run is logged** to `.tools/ci-local/logs/run-<date>-<time>.log` in the main checkout (git-ignored); the path is printed at the end.
+- **It leaves your setup alone.** Tarballs go to a scratch directory, not `release/`. The Docker smoke test uses its own compose project, container names, image tag (`kafka-nexus:ci-local`) and port (`CI_LOCAL_NEXUS_PORT`, default 24000), and never reads your `.env`. E2E gets its own Kafka on `CI_LOCAL_E2E_KAFKA_PORT` (default 29092). An integration stack that is already running is reused and left running; one the job starts is removed afterwards (`CI_LOCAL_KEEP_STACKS=1` keeps it). A port taken by something else is reported, not fought over.
+- **One run at a time** (a lock in `$XDG_RUNTIME_DIR`), at nice 19 and idle I/O priority so the desktop stays responsive.
+- **Turbo's cache is used**, like a warm runner. `CI_LOCAL_NO_CACHE=1 make ci` re-executes everything, as a fresh runner would.
+- **Docker:** if no `DOCKER_HOST`/`DOCKER_CONTEXT` is set, it uses the system engine (`default` context), like the `docker/` scripts. Chromium for e2e is installed on first use. If it can't launch, install its OS libraries once: `sudo pnpm --filter @kafka-nexus/e2e exec playwright install-deps chromium`.
+
+Measured on the development laptop (2026-10-17, `CI_LOCAL_NO_CACHE=1`): `quality` 227 s, `docker` 141 s, `e2e` 110 s (plus a one-off 190 MB Chromium download), `cluster` 50 s, `registry` 56 s, `secure` 132 s. So `make ci` takes about 8 minutes and `make integration` about 4.
 
 ## Testing against real Kafka
 
@@ -71,7 +99,7 @@ docker compose -f docker/registry/compose.yml up -d
 VERIFY_REGISTRY=http://localhost:8081 node .claude/tools/verify-daemon.mjs             # (daemon started with SCHEMA_REGISTRY_URL)
 ```
 
-`verify-daemon.mjs` documents every knob (`VERIFY_*`) in its header. CI runs the same scenarios in `.github/workflows/integration.yml`.
+`verify-daemon.mjs` documents every knob (`VERIFY_*`) in its header. CI runs the same scenarios in `.github/workflows/integration.yml`; `make integration` runs all three docker environments (2–4) for you, starting and stopping the stacks and daemons.
 
 ## Conventions
 
@@ -87,7 +115,7 @@ VERIFY_REGISTRY=http://localhost:8081 node .claude/tools/verify-daemon.mjs      
 ## Releasing
 
 1. `pnpm release:version 0.2.0` (updates every `package.json` and the version the daemon reports).
-2. Update `CHANGELOG.md`, run the full gate, merge to `main`.
+2. Update `CHANGELOG.md`, run `make ci-all`, merge to `main`.
 3. Tag and push: `git tag v0.2.0 && git push origin v0.2.0`.
 
 The **Release** workflow verifies the tag equals the package version, runs the checks and tests, packs both npm tarballs and the VS Code extension, builds and pushes the Docker image to GHCR, creates a GitHub Release with checksums, and (only if the `NPM_TOKEN` secret is set) publishes to npm.
@@ -101,7 +129,9 @@ The **Release** workflow verifies the tag equals the package version, runs the c
 | `release.yml`     | version tags          | release artifacts, GHCR image, optional npm publish                                                                                                                                       |
 | Dependabot        | weekly                | npm and Docker: minor/patch only (majors are manual, see below); GitHub Actions: all versions                                                                                             |
 
-**Major upgrades are manual.** Dependabot proposes minor and patch updates for npm and Docker only: a major (TypeScript, ESLint, Tailwind, Vitest, NestJS, ...) needs code changes a bot cannot make, so its PR would never go green by itself. To take one, run `pnpm up <package>@latest`, fix what breaks, and run the full gate (`pnpm lint && pnpm typecheck && pnpm test && pnpm build`, plus `pnpm e2e` for UI tooling). Keep `@types/node` and the Docker base image on the Node major from `.nvmrc`.
+`make ci` and `make integration` run the first two on your machine ([Local CI](#local-ci)).
+
+**Major upgrades are manual.** Dependabot proposes minor and patch updates for npm and Docker only: a major (TypeScript, ESLint, Tailwind, Vitest, NestJS, ...) needs code changes a bot cannot make, so its PR would never go green by itself. To take one, run `pnpm up <package>@latest`, fix what breaks, and run the full gate (`make ci`). Keep `@types/node` and the Docker base image on the Node major from `.nvmrc`. `@types/vscode` is never bumped by the bot: it must match `engines.vscode` in the extension (the oldest VS Code supported, which `vsce package` enforces), so raise both together when dropping old VS Code versions.
 
 ## Working with Claude Code
 

@@ -43,7 +43,12 @@ node .claude/tools/verify-secure.mjs              # ... against a SASL/TLS/ACL/O
 pnpm e2e                                          # browser tests (needs pnpm build + Kafka on KAFKA_BROKERS)
 pnpm docs:check                                   # docs/openapi.json is generated from the Zod contracts (pnpm docs:openapi)
 pnpm release:pack                                 # npm tarballs (registry + offline) in release/; pnpm release:version X.Y.Z bumps everything
+make ci                                           # LOCAL CI = ci.yml step for step: quality, docker image + smoke test, e2e
+make integration                                  # = integration.yml: 3-broker cluster, Schema Registry, secured broker
+make ci-all                                       # both; `make` lists targets (scripts/ci-local.sh; logs in .tools/ci-local/logs)
 ```
+
+The pre-commit hook (husky + lint-staged) runs ESLint `--fix` and Prettier on staged files, then the boundary check.
 
 Use Node 22 (`.nvmrc`); if your default is older: `export PATH="$HOME/.nvm/versions/node/v22.23.2/bin:$PATH"`.
 
@@ -68,7 +73,7 @@ Use Node 22 (`.nvmrc`); if your default is older: `export PATH="$HOME/.nvm/versi
 - **Docs are tested** (`apps/daemon-server/test/docs.test.ts`): undocumented routes / env vars / error codes / WebSocket events and broken links fail the suite. Change `docs/` with the code.
 - Streaming code must prove cleanup (no consumer/timer left after disconnect/abort/shutdown).
 - UI: cover loading, empty, error and data states, and keyboard paths.
-- Full gate before "done": `pnpm lint && pnpm typecheck && pnpm test && pnpm build` (+ `format:check`, boundaries). Report exactly what ran.
+- Full gate before "done": `make ci` (or, without Docker, `pnpm lint && pnpm typecheck && pnpm test && pnpm build` + `format:check`, boundaries); Kafka-facing changes also `make integration`. Report exactly what ran. Turbo replays cached results; `CI_LOCAL_NO_CACHE=1` forces a real run.
 
 ## Architectural constraints
 

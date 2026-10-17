@@ -4,6 +4,11 @@ All notable changes to Kafka Nexus. Format: [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+### Fixed
+
+- **Topic config edits no longer revert a change made a moment earlier on multi-broker (KRaft) clusters.** Each config read can be answered by a different broker, and a broker that had not yet applied the previous edit made the next edit (or reset) re-send the old value. About 1 in 5 back-to-back edits were lost on a 3-broker cluster. Kafka Nexus now waits until a broker reports its own last write before merging or answering, and also stopped silently skipping a reset in the same situation.
+- **The dashboard loads when Kafka Nexus is installed under a hidden directory.** Every page load returned a 500 when the install path contained a directory starting with a dot, such as `npm install -g` under nvm (`~/.nvm/...`) or an install in `~/.local`.
+
 ## [0.1.0]
 
 First release.

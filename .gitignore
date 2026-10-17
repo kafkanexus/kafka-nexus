@@ -8,6 +8,11 @@ coverage
 .env.*
 !.env.example
 .claude/settings.local.json
+# Scratch worktrees: a full second copy of the repo, so leaving them tracked-visible
+# also made `pnpm format:check` scan their generated output (Prettier honours .gitignore).
+.claude/worktrees/
+# Local CI state and run logs (scripts/ci-local.sh)
+.tools/
 /release
 *.tgz
 docker/secure/certs

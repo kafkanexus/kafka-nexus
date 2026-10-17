@@ -1,1 +1,4 @@
-pnpm exec lint-staged
+# Fast checks on what is being committed (seconds): ESLint --fix, then Prettier, on staged files only, then the
+# package boundaries. The full pipeline is `make ci`. Skip once with `git commit --no-verify`.
+pnpm exec lint-staged --concurrent false
+node .claude/tools/check-boundaries.mjs

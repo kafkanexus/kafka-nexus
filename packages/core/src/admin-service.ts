@@ -55,8 +55,18 @@ export interface UpdateTopicConfigsOptions {
 
 const RETENTION_FLOOR_MS = 60_000;
 
+/**
+ * How long a topic-config write made by this process outranks a DescribeConfigs answer that disagrees with it.
+ * Brokers apply a committed change within milliseconds normally and a few seconds under load; past this window a
+ * disagreeing answer is taken as a change made by someone else.
+ */
+const CONFIG_WRITE_MEMORY_MS = 30_000;
+
 /** Cluster administration for one registered cluster. Obtain via `KafkaClientManager.admin(id)`. */
 export class AdminService {
+  /** Per topic: the override set this process last wrote, and until when reads must agree with it. */
+  private readonly configWrites = new Map<string, { overrides: Record<string, string>; until: number }>();
+
   constructor(
     private readonly manager: KafkaClientManager,
     private readonly clusterId: string,
@@ -131,8 +141,58 @@ export class AdminService {
    * cleanup.policy); `entries` holds every effective setting with its source.
    */
   getTopicConfigs(name: string): Promise<TopicConfigs> {
-    const topic = this.validTopic(name);
+    return this.readTopicConfigs(this.validTopic(name));
+  }
 
+  /**
+   * Read-your-writes for topic configs. A KRaft broker answers DescribeConfigs from its own metadata image, and
+   * KafkaJS sends each request to whichever broker the latest metadata response named as "controller" — a random
+   * live broker under KRaft. Right after a write, consecutive reads therefore alternate between brokers that have
+   * applied it and brokers that have not. While this process's last write is recent, re-read (bounded) until a
+   * broker agrees with it, so neither callers nor the read-modify-write in updateTopicConfigs act on a snapshot
+   * older than our own change. Without this, a reset right after an edit reverted the edit on real 3-broker clusters.
+   */
+  private async readTopicConfigs(topic: string): Promise<TopicConfigs> {
+    const written = this.configWrites.get(topic);
+
+    if (!written || written.until <= Date.now()) {
+      this.configWrites.delete(topic);
+
+      return this.describeTopicConfigs(topic);
+    }
+
+    let last: TopicConfigs | undefined;
+
+    for (let attempt = 0; attempt < 40; attempt++) {
+      if (attempt > 0) await this.settle();
+
+      try {
+        last = await this.describeTopicConfigs(topic);
+      } catch (err) {
+        // A broker that has not caught up with a just-created topic does not know it yet.
+        if (isNexusError(err) && err.code === "TOPIC_NOT_FOUND" && attempt < 39) continue;
+
+        throw err;
+      }
+
+      if (sameOverrides(last.overrides, written.overrides)) return last;
+    }
+
+    // No broker agreed with our write for the whole wait: someone else has changed the topic since. Theirs wins.
+    this.configWrites.delete(topic);
+
+    return last ?? this.describeTopicConfigs(topic);
+  }
+
+  private rememberConfigWrite(topic: string, overrides: Record<string, string>): void {
+    const now = Date.now();
+
+    for (const [t, w] of this.configWrites) if (w.until <= now) this.configWrites.delete(t);
+
+    this.configWrites.set(topic, { overrides: { ...overrides }, until: now + CONFIG_WRITE_MEMORY_MS });
+  }
+
+  private describeTopicConfigs(topic: string): Promise<TopicConfigs> {
     return this.run(
       `reading configs of topic ${topic}`,
       async (admin) => {
@@ -209,7 +269,7 @@ export class AdminService {
     }
 
     const { dryRun, allowDestructive } = parsed.data;
-    const current = await this.getTopicConfigs(topic);
+    const current = await this.readTopicConfigs(topic);
 
     if (current.entries.some((e) => e.isOverride && e.sensitive)) {
       throw new NexusError(
@@ -276,12 +336,14 @@ export class AdminService {
       topic,
     );
 
+    if (!dryRun) this.rememberConfigWrite(topic, merged);
+
     return {
       topic,
       applied: !dryRun,
       dryRun,
       changes,
-      configs: dryRun ? undefined : await this.untilConfigsApplied(topic, merged),
+      configs: dryRun ? undefined : await this.readTopicConfigs(topic),
     };
   }
 
@@ -469,6 +531,8 @@ export class AdminService {
       t.name,
     );
 
+    this.rememberConfigWrite(t.name, t.configs);
+
     // Other brokers learn about the topic asynchronously: wait until it is readable before returning.
     return this.untilReadable(t.name, t.partitions, { tolerateMissing: true });
   }
@@ -493,6 +557,7 @@ export class AdminService {
 
     await this.getTopic(topic); // 404 (TOPIC_NOT_FOUND) instead of a silent success for typos
     await this.run(`deleting topic ${topic}`, (admin) => admin.deleteTopics({ topics: [topic] }), topic);
+    this.configWrites.delete(topic);
 
     // Deletion completes asynchronously on the brokers; wait (bounded) so the next listing is accurate.
     for (let i = 0; i < 40; i++) {
@@ -504,21 +569,6 @@ export class AdminService {
 
       await this.settle();
     }
-  }
-
-  /**
-   * Config changes reach the broker that serves DescribeConfigs asynchronously; re-read until the overrides
-   * match what we just wrote (bounded), so the response reflects the change instead of a stale snapshot.
-   */
-  private async untilConfigsApplied(topic: string, expected: Record<string, string>): Promise<TopicConfigs> {
-    let last = await this.getTopicConfigs(topic);
-
-    for (let i = 0; i < 40 && !sameOverrides(last.overrides, expected); i++) {
-      await this.settle();
-      last = await this.getTopicConfigs(topic);
-    }
-
-    return last;
   }
 
   private settle(): Promise<void> {

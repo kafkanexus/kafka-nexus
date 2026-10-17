@@ -66,11 +66,20 @@ export class FakeKafkaCluster {
    * N reads that touch the topic still see the OLD state (topic missing / old configs / topic still listed).
    */
   propagationDelay = 0;
+  /**
+   * Emulates KRaft routing every DescribeConfigs to a random live broker while one broker lags: after an alter,
+   * reads alternate between an up-to-date broker (first) and a lagging one that still serves the OLD configs,
+   * until N stale answers have been given. Unlike `propagationDelay`, a fresh read does not mean the next is fresh.
+   */
+  laggingBrokerReads = 0;
   /** Make the next createTopics create the topic but answer `false` (as KafkaJS does after a retried request). */
   createReturnsFalseOnce = false;
   readonly hidden = new Map<string, number>();
   readonly zombies = new Map<string, number>();
-  readonly staleConfigs = new Map<string, { entries: Map<string, FakeConfigEntry>; remaining: number }>();
+  readonly staleConfigs = new Map<
+    string,
+    { entries: Map<string, FakeConfigEntry>; remaining: number; interleaved?: boolean; reads?: number }
+  >();
   /** True (and consumes one read) while `topic` should still look missing. */
   isHidden(topic: string): boolean {
     const n = this.hidden.get(topic);
@@ -343,6 +352,12 @@ class FakeAdmin {
 
     if (!s || s.remaining <= 0) return current;
 
+    if (s.interleaved) {
+      s.reads = (s.reads ?? 0) + 1;
+
+      if (s.reads % 2 === 1) return current; // answered by a broker that has applied the change
+    }
+
     s.remaining--;
 
     return s.entries;
@@ -368,10 +383,13 @@ class FakeAdmin {
 
       if (validateOnly) continue;
 
-      if (this.c.propagationDelay > 0) {
+      if (this.c.propagationDelay > 0 || this.c.laggingBrokerReads > 0) {
+        const interleaved = this.c.laggingBrokerReads > 0;
+
         this.c.staleConfigs.set(r.name, {
           entries: new Map([...t.configs].map(([k, v]) => [k, { ...v }])),
-          remaining: this.c.propagationDelay,
+          remaining: interleaved ? this.c.laggingBrokerReads : this.c.propagationDelay,
+          interleaved,
         });
       }
 

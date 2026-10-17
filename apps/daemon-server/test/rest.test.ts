@@ -239,6 +239,24 @@ describe("web UI hosting", () => {
     expect((await h.get("/api/nope")).body.error.code).toBe("NOT_FOUND"); // API 404s stay JSON, not index.html
   });
 
+  it("serves the UI from an install path with a dot-directory (npm -g under ~/.nvm, ~/.local)", async () => {
+    const { mkdtempSync, writeFileSync, mkdirSync } = await import("node:fs");
+    const { tmpdir } = await import("node:os");
+    const { join } = await import("node:path");
+    // Express's sendFile refuses any dot segment in an absolute path unless the file is resolved against a root.
+    const dir = join(mkdtempSync(join(tmpdir(), "nexus-web-")), ".nvm", "kafka-nexus", "web");
+
+    mkdirSync(join(dir, "assets"), { recursive: true });
+    writeFileSync(join(dir, "index.html"), "<!doctype html><title>Kafka Nexus</title>");
+    writeFileSync(join(dir, "assets", "app.js"), "console.log(1)");
+    h = await startDaemon({ NEXUS_WEB_DIR: dir });
+    const html = await fetch(`${h.base}/`, { headers: { accept: "text/html" } });
+
+    expect(html.status).toBe(200);
+    expect(await html.text()).toContain("Kafka Nexus");
+    expect((await fetch(`${h.base}/assets/app.js`)).status).toBe(200);
+  });
+
   it("fails fast when NEXUS_WEB_DIR has no index.html", async () => {
     await expect(startDaemon({ NEXUS_WEB_DIR: "/definitely/not/here" })).rejects.toThrow(/index\.html/);
   });

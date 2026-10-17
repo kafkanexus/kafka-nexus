@@ -64,6 +64,8 @@ function serveWebUi(app: NestExpressApplication, webDir: string): void {
     res.setHeader("X-Frame-Options", "DENY");
     res.setHeader("Referrer-Policy", "same-origin");
     res.setHeader("Cache-Control", "no-cache");
-    res.sendFile(join(webDir, "index.html"));
+    // Resolved against `root`: given an absolute path, sendFile refuses any dot segment in it, so an install under
+    // ~/.nvm or ~/.local answered every page load with a 500.
+    res.sendFile("index.html", { root: webDir });
   });
 }

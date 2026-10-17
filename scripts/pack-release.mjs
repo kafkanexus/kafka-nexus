@@ -23,7 +23,7 @@ import {
   rmSync,
   writeFileSync,
 } from "node:fs";
-import { dirname, join } from "node:path";
+import { dirname, join, relative, resolve } from "node:path";
 import { fileURLToPath } from "node:url";
 
 const root = join(dirname(fileURLToPath(import.meta.url)), "..");
@@ -33,14 +33,18 @@ const readJson = (p) => JSON.parse(readFileSync(p, "utf8"));
 const rootPkg = readJson(join(root, "package.json"));
 const daemonDir = join(root, "apps/daemon-server");
 const version = process.env.RELEASE_VERSION ?? readJson(join(daemonDir, "package.json")).version;
+// RELEASE_DIR redirects the output, which is emptied first. Local CI packs into its scratch directory this way, so
+// the tarballs in release/ are left alone.
+const out = resolve(root, process.env.RELEASE_DIR ?? "release");
+const shown = relative(root, out) || out;
 
 console.log("• building workspace packages and web UI");
 run("pnpm", ["build"]);
 console.log("• bundling the daemon");
 run("pnpm", ["exec", "tsup", "--config", "tsup.release.config.ts"], daemonDir);
 
-const stage = join(root, "release", "stage");
-rmSync(join(root, "release"), { recursive: true, force: true });
+const stage = join(out, "stage");
+rmSync(out, { recursive: true, force: true });
 mkdirSync(join(stage, "bin"), { recursive: true });
 cpSync(join(daemonDir, "release-dist"), join(stage, "dist"), { recursive: true });
 cpSync(join(root, "apps/web-ui/dist"), join(stage, "web"), {
@@ -105,14 +109,14 @@ loopback). Put it behind an HTTPS reverse proxy.
 );
 
 console.log("• packing");
-run("npm", ["pack", "--pack-destination", join(root, "release")], stage);
+run("npm", ["pack", "--pack-destination", out], stage);
 const tgz = `kafka-nexus-${version}.tgz`;
-console.log(`\nCreated release/${tgz}  (node ${rootPkg.engines.node} required on the server)`);
+console.log(`\nCreated ${shown}/${tgz}  (node ${rootPkg.engines.node} required on the server)`);
 
 if (!process.argv.includes("--no-offline")) {
   console.log("• building the offline bundle (production dependencies included)");
-  const offlineStage = join(root, "release", "stage-offline");
-  const tmpOut = join(root, "release", "offline-tmp");
+  const offlineStage = join(out, "stage-offline");
+  const tmpOut = join(out, "offline-tmp");
   mkdirSync(tmpOut, { recursive: true });
   cpSync(stage, offlineStage, { recursive: true });
   const pkg = readJson(join(offlineStage, "package.json"));
@@ -133,8 +137,8 @@ if (!process.argv.includes("--no-offline")) {
     offlineStage,
   );
   run("npm", ["pack", "--pack-destination", tmpOut], offlineStage);
-  renameSync(join(tmpOut, tgz), join(root, "release", `kafka-nexus-${version}-offline.tgz`));
+  renameSync(join(tmpOut, tgz), join(out, `kafka-nexus-${version}-offline.tgz`));
   rmSync(tmpOut, { recursive: true, force: true });
   rmSync(offlineStage, { recursive: true, force: true });
-  console.log(`Created release/kafka-nexus-${version}-offline.tgz (self-contained; no registry needed)`);
+  console.log(`Created ${shown}/kafka-nexus-${version}-offline.tgz (self-contained; no registry needed)`);
 }

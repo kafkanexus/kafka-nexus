@@ -57,6 +57,15 @@ KAFKA_BROKERS=broker1:9092 ~/kafka-nexus/node_modules/.bin/kafka-nexus start
 pnpm install && docker compose -f docker-compose.dev.yml up -d && pnpm dev     # http://localhost:5173
 ```
 
+**Check a change locally** (the same jobs as GitHub CI, Docker required):
+
+```bash
+make ci            # lint, format, typecheck, tests, build, packaging, Docker image + smoke test, browser e2e
+make integration   # real-cluster suites: 3 brokers, Schema Registry, SASL/TLS/ACLs
+```
+
+See [Local CI](docs/development.md#local-ci).
+
 ## Documentation
 
 Full documentation lives in [`docs/`](docs/README.md):
@@ -88,7 +97,7 @@ A single daemon is the only thing that talks to Kafka; the dashboard, the VS Cod
 
 ## What's verified
 
-The unit and integration suites (291 tests, fake broker) run in CI. On top of that, the daemon has been validated **against real Kafka 3.9**: a plain broker; a secured broker (SASL_SSL with SCRAM-SHA-512 and PLAIN, SASL_PLAINTEXT with SCRAM-SHA-256, OAUTHBEARER, ACLs, wrong password / untrusted certificate / missing permission); a 3-broker cluster (replication, partition reassignment, a real broker outage); and a real Confluent Schema Registry. Browser end-to-end tests (19, Playwright) cover the dashboard, roles, and the VS Code webview running through the real host bridge. [What has _not_ been tested](docs/kafka-connections.md#what-has-been-tested): AWS MSK IAM, a real OAuth identity provider, Confluent Cloud, Redpanda, mTLS, and Kafka versions other than 3.9.
+The unit and integration suites (300 tests, fake broker) run in CI and locally with `make ci`. On top of that, the daemon has been validated **against real Kafka 3.9**: a plain broker; a secured broker (SASL_SSL with SCRAM-SHA-512 and PLAIN, SASL_PLAINTEXT with SCRAM-SHA-256, OAUTHBEARER, ACLs, wrong password / untrusted certificate / missing permission); a 3-broker cluster (replication, partition reassignment, a real broker outage); and a real Confluent Schema Registry. Browser end-to-end tests (19, Playwright) cover the dashboard, roles, and the VS Code webview running through the real host bridge. [What has _not_ been tested](docs/kafka-connections.md#what-has-been-tested): AWS MSK IAM, a real OAuth identity provider, Confluent Cloud, Redpanda, mTLS, and Kafka versions other than 3.9.
 
 ## License
 

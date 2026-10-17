@@ -9,6 +9,9 @@ updates:
     ignore:
       - dependency-name: "*"
         update-types: ["version-update:semver-major"]
+      # The extension's typings must match engines.vscode (the oldest VS Code it supports): `vsce package` refuses
+      # newer ones, so raising them is part of deliberately dropping old VS Code versions (PR #31 could never pass).
+      - dependency-name: "@types/vscode"
     groups:
       nest: { patterns: ["@nestjs/*"] }
       testing: { patterns: ["vitest*", "@vitest/*", "@playwright/*", "@testing-library/*", "jsdom"] }
