@@ -35,6 +35,73 @@
   </tr>
 </table>
 
+## Screenshots
+
+Every view of the dashboard, shown in your GitHub theme (light or dark). Click a caption for that part of the [feature tour](docs/features.md).
+
+<details>
+<summary><b>Show all 13 screenshots</b></summary>
+<br>
+
+<table>
+  <tr>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/overview-dark.png"><img alt="Cluster overview: state, brokers, controller, latency, topic and partition counts" src="docs/images/overview-light.png"></picture></td>
+    <td width="50%"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/topics-dark.png"><img alt="Topics table with partition count, replication factor and health" src="docs/images/topics-light.png"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><a href="docs/features.md#cluster-overview">Cluster overview</a></sub></td>
+    <td align="center"><sub><a href="docs/features.md#topics">Topics</a></sub></td>
+  </tr>
+  <tr>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/partitions-dark.png"><img alt="Partition table showing leader, replicas, ISR and offsets, with a throughput trend" src="docs/images/partitions-light.png"></picture></td>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/configuration-dark.png"><img alt="Topic configuration editor with overrides listed first" src="docs/images/configuration-light.png"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><a href="docs/features.md#partitions">Partitions: leader, replicas, ISR, offsets</a></sub></td>
+    <td align="center"><sub><a href="docs/features.md#topic-configuration">Topic configuration</a></sub></td>
+  </tr>
+  <tr>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/messages-dark.png"><img alt="Live message tail with a decoded JSON value in the detail pane" src="docs/images/messages-light.png"></picture></td>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/produce-dark.png"><img alt="Produce form with key, JSON value and headers" src="docs/images/produce-light.png"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><a href="docs/features.md#live-messages">Live message tail</a></sub></td>
+    <td align="center"><sub><a href="docs/features.md#producing-messages">Producing messages</a></sub></td>
+  </tr>
+  <tr>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/consumer-groups-dark.png"><img alt="Consumer group with per-partition lag and a total-lag trend" src="docs/images/consumer-groups-light.png"></picture></td>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/settings-dark.png"><img alt="Topic settings: add partitions, reassign partitions, delete topic" src="docs/images/settings-light.png"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><a href="docs/features.md#consumer-groups-and-lag">Consumer groups and lag</a></sub></td>
+    <td align="center"><sub><a href="docs/features.md#settings-admin">Topic settings (admin)</a></sub></td>
+  </tr>
+  <tr>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/acls-dark.png"><img alt="ACL list with allow and deny entries and a create form" src="docs/images/acls-light.png"></picture></td>
+    <td><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/audit-dark.png"><img alt="Audit log of who did what and the outcome" src="docs/images/audit-light.png"></picture></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><a href="docs/features.md#access-control-lists-admin">Access control lists (admin)</a></sub></td>
+    <td align="center"><sub><a href="docs/features.md#audit-log-admin">Audit log (admin)</a></sub></td>
+  </tr>
+  <tr>
+    <td><img alt="Kafka Nexus dashboard inside VS Code, tailing a topic" src="docs/images/vscode-messages-dark.png"></td>
+    <td><img alt="Cluster overview inside VS Code" src="docs/images/vscode-overview-dark.png"></td>
+  </tr>
+  <tr>
+    <td align="center"><sub><a href="docs/vscode.md">In VS Code: live tail</a></sub></td>
+    <td align="center"><sub><a href="docs/vscode.md">In VS Code: cluster overview</a></sub></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><picture><source media="(prefers-color-scheme: dark)" srcset="docs/images/token-prompt-dark.png"><img alt="Token prompt shown when the daemon requires authentication" src="docs/images/token-prompt-light.png" width="420"></picture></td>
+  </tr>
+  <tr>
+    <td colspan="2" align="center"><sub><a href="docs/features.md#roles-and-read-only-mode">API token prompt (authentication on)</a></sub></td>
+  </tr>
+</table>
+
+</details>
+
 ## Quick start
 
 **Docker** (includes a demo Kafka):
