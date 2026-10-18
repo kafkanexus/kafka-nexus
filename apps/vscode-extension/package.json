@@ -1,18 +1,43 @@
 {
   "name": "kafka-nexus-vscode",
   "displayName": "Kafka Nexus",
-  "description": "Inspect Kafka topics, consumer groups and live messages from VS Code via the Kafka Nexus daemon",
+  "description": "Apache Kafka UI in VS Code: browse topics and partitions, tail and produce messages (Avro, Protobuf, JSON Schema), and watch consumer lag through the Kafka Nexus daemon",
   "version": "0.1.0",
   "private": true,
   "publisher": "kafka-nexus",
   "license": "UNLICENSED",
+  "repository": {
+    "type": "git",
+    "url": "https://github.com/Bekhruz/kafka-nexus.git",
+    "directory": "apps/vscode-extension"
+  },
+  "homepage": "https://github.com/Bekhruz/kafka-nexus#readme",
+  "bugs": {
+    "url": "https://github.com/Bekhruz/kafka-nexus/issues"
+  },
   "engines": {
     "vscode": "^1.90.0"
   },
   "categories": [
-    "Other",
-    "Visualization"
+    "Visualization",
+    "Other"
   ],
+  "keywords": [
+    "kafka",
+    "apache kafka",
+    "kafka ui",
+    "kafka client",
+    "consumer lag",
+    "schema registry",
+    "avro",
+    "protobuf",
+    "event streaming",
+    "observability"
+  ],
+  "galleryBanner": {
+    "color": "#0d1117",
+    "theme": "dark"
+  },
   "main": "./dist/extension.js",
   "activationEvents": [],
   "contributes": {

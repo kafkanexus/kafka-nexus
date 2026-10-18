@@ -36,7 +36,8 @@ const version = process.env.RELEASE_VERSION ?? readJson(join(daemonDir, "package
 // RELEASE_DIR redirects the output, which is emptied first. Local CI packs into its scratch directory this way, so
 // the tarballs in release/ are left alone.
 const out = resolve(root, process.env.RELEASE_DIR ?? "release");
-const shown = relative(root, out) || out;
+const rel = relative(root, out);
+const shown = rel && !rel.startsWith("..") ? rel : out;
 
 console.log("• building workspace packages and web UI");
 run("pnpm", ["build"]);
@@ -79,9 +80,27 @@ writeFileSync(
     {
       name: "kafka-nexus",
       version,
-      description: "Kafka management and observability dashboard + daemon (self-contained)",
+      description:
+        "Fast, secure web UI for Apache Kafka: topics, partitions, live message tail with Avro/Protobuf/JSON Schema decoding, consumer lag, configs and ACLs (self-contained daemon + dashboard)",
       license: "UNLICENSED",
-      keywords: ["kafka", "kafka-ui", "kafka-admin", "observability", "dashboard"],
+      keywords: [
+        "kafka",
+        "apache-kafka",
+        "kafka-ui",
+        "kafka-gui",
+        "kafka-admin",
+        "kafka-manager",
+        "kafka-monitoring",
+        "consumer-lag",
+        "schema-registry",
+        "avro",
+        "protobuf",
+        "observability",
+        "dashboard",
+      ],
+      repository: { type: "git", url: "git+https://github.com/Bekhruz/kafka-nexus.git" },
+      homepage: "https://github.com/Bekhruz/kafka-nexus#readme",
+      bugs: { url: "https://github.com/Bekhruz/kafka-nexus/issues" },
       publishConfig: { access: "public", tag: "next" },
       bin: { "kafka-nexus": "bin/kafka-nexus.mjs" },
       files: ["bin", "dist", "web", ".env.example", "LICENSE", "README.md"],

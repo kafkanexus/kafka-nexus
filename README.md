@@ -1,7 +1,7 @@
 <h1 align="center">Kafka Nexus</h1>
 
 <p align="center">
-  A fast, secure Kafka management and observability dashboard.<br>
+  A fast, secure web UI for Apache Kafka: management and observability in one dashboard.<br>
   Browse clusters, tail and produce messages, tune topics, watch consumer lag, manage ACLs:<br>
   in your browser, in VS Code, or over an API.
 </p>

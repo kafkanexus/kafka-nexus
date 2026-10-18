@@ -120,6 +120,20 @@ VERIFY_REGISTRY=http://localhost:8081 node .claude/tools/verify-daemon.mjs      
 
 The **Release** workflow verifies the tag equals the package version, runs the checks and tests, packs both npm tarballs and the VS Code extension, builds and pushes the Docker image to GHCR, creates a GitHub Release with checksums, and (only if the `NPM_TOKEN` secret is set) publishes to npm.
 
+## Discoverability metadata
+
+What search engines, GitHub, npm and the VS Code Marketplace index, and where each piece lives:
+
+| What                                                                             | Where                                                                                                                                                                                                        |
+| -------------------------------------------------------------------------------- | ------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------------ |
+| Repository description and topics (GitHub search, topic pages, Google's snippet) | GitHub repository settings, not a file. Set with `gh repo edit --description "…" --add-topic kafka,apache-kafka,kafka-ui,…` (at most 20 topics).                                                             |
+| Social preview (the image in link previews)                                      | [`.github/social-preview.png`](../.github/social-preview.png), 1280×640. GitHub has no API for it: upload it under _Settings → General → Social preview_.                                                    |
+| npm package description, keywords, repository links                              | `scripts/pack-release.mjs` (the `package.json` written into the tarball)                                                                                                                                     |
+| VS Code Marketplace listing                                                      | `apps/vscode-extension/package.json` (description, keywords, categories, gallery banner) and `apps/vscode-extension/README.md` (the listing page; its images use absolute URLs, as the Marketplace requires) |
+| Opening sentence of the README                                                   | Used as the description in many search results; keep "Apache Kafka" and "web UI" in it                                                                                                                       |
+
+Update these together when the product's scope changes.
+
 ## CI
 
 | Workflow          | Runs                  | Covers                                                                                                                                                                                    |
