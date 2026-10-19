@@ -2,7 +2,7 @@
 
 A fast, secure **Apache Kafka UI inside VS Code**. Browse brokers, topics and partitions, tail live messages (with Avro, Protobuf and JSON Schema decoding), produce messages, and watch consumer lag, without leaving your editor.
 
-![Kafka Nexus dashboard in VS Code, tailing a topic](https://raw.githubusercontent.com/Bekhruz/kafka-nexus/main/docs/images/vscode-messages-dark.png)
+![Kafka Nexus dashboard in VS Code, tailing a topic](https://raw.githubusercontent.com/kafkanexus/kafka-nexus/main/docs/images/vscode-messages-dark.png)
 
 ## Features
 
@@ -16,7 +16,7 @@ A fast, secure **Apache Kafka UI inside VS Code**. Browse brokers, topics and pa
 
 ## Requirements
 
-The extension is a client for a running **Kafka Nexus daemon**, which is the only component that talks to Kafka. Run one locally or on a server you can reach; see the [getting started guide](https://github.com/Bekhruz/kafka-nexus/blob/main/docs/getting-started.md).
+The extension is a client for a running **Kafka Nexus daemon**, which is the only component that talks to Kafka. Run one locally or on a server you can reach; see the [getting started guide](https://github.com/kafkanexus/kafka-nexus/blob/main/docs/getting-started.md).
 
 ## Use it
 
@@ -26,4 +26,4 @@ The extension is a client for a running **Kafka Nexus daemon**, which is the onl
 
 ## Security
 
-The dashboard runs in a sandboxed webview with no network access. Requests go through the extension host, which only allows the daemon's documented API. The API token stays in the host and is never sent to the webview. Closing the tab stops every live Kafka tail. Details: [VS Code extension docs](https://github.com/Bekhruz/kafka-nexus/blob/main/docs/vscode.md).
+The dashboard runs in a sandboxed webview with no network access. Requests go through the extension host, which only allows the daemon's documented API. The API token stays in the host and is never sent to the webview. Closing the tab stops every live Kafka tail. Details: [VS Code extension docs](https://github.com/kafkanexus/kafka-nexus/blob/main/docs/vscode.md).

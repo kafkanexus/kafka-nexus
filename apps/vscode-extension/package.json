@@ -8,12 +8,12 @@
   "license": "UNLICENSED",
   "repository": {
     "type": "git",
-    "url": "https://github.com/Bekhruz/kafka-nexus.git",
+    "url": "https://github.com/kafkanexus/kafka-nexus.git",
     "directory": "apps/vscode-extension"
   },
-  "homepage": "https://github.com/Bekhruz/kafka-nexus#readme",
+  "homepage": "https://github.com/kafkanexus/kafka-nexus#readme",
   "bugs": {
-    "url": "https://github.com/Bekhruz/kafka-nexus/issues"
+    "url": "https://github.com/kafkanexus/kafka-nexus/issues"
   },
   "engines": {
     "vscode": "^1.90.0"
