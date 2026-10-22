@@ -4,8 +4,12 @@ import { afterEach } from "vitest";
 
 afterEach(() => cleanup());
 
+// jsdom has no layout: give elements a viewport so virtualized lists render rows. @tanstack/virtual-core reads the size
+// from offset* in some releases and from client* in others, so fake both.
 Object.defineProperty(HTMLElement.prototype, "offsetHeight", { configurable: true, value: 400 });
 Object.defineProperty(HTMLElement.prototype, "offsetWidth", { configurable: true, value: 800 });
+Object.defineProperty(HTMLElement.prototype, "clientHeight", { configurable: true, value: 400 });
+Object.defineProperty(HTMLElement.prototype, "clientWidth", { configurable: true, value: 800 });
 HTMLElement.prototype.getBoundingClientRect = function () {
   return {
     width: 800,
