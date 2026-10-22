@@ -4,6 +4,7 @@ coverage
 .turbo
 *.tsbuildinfo
 *.vsix
+/apps/vscode-extension/LICENSE
 .env
 .env.*
 !.env.example

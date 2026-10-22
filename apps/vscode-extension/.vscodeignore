@@ -5,3 +5,6 @@ tsconfig.json
 scripts/**
 tsup.config.ts
 **/*.map
+.turbo/**
+turbo.json
+**/*.vsix
