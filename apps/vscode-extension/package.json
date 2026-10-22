@@ -70,8 +70,8 @@
     "typecheck": "tsc -p tsconfig.json",
     "lint": "eslint src test",
     "test": "vitest run",
-    "package": "vsce package --no-dependencies",
-    "clean": "rm -rf dist coverage *.vsix"
+    "package": "node scripts/copy-license.mjs && vsce package --no-dependencies",
+    "clean": "rm -rf dist coverage *.vsix LICENSE"
   },
   "dependencies": {
     "@kafka-nexus/shared-dto": "workspace:*",
