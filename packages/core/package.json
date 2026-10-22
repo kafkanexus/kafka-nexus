@@ -50,6 +50,6 @@
   "devDependencies": {
     "@kafka-nexus/config": "workspace:*",
     "tsup": "^8.5.1",
-    "vitest": "^4.1.11"
+    "vitest": "^4.1.12"
   }
 }
