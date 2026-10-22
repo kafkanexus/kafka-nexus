@@ -24,7 +24,7 @@
   },
   "dependencies": {
     "@kafka-nexus/shared-dto": "workspace:*",
-    "@tanstack/react-virtual": "^3.14.13",
+    "@tanstack/react-virtual": "^3.14.21",
     "class-variance-authority": "^0.7.1",
     "clsx": "^2.1.1",
     "lucide-react": "^0.577.0",
