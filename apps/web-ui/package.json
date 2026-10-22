@@ -20,8 +20,8 @@
     "@kafka-nexus/ui-components": "workspace:*",
     "@tanstack/react-query": "^5.104.3",
     "lucide-react": "^0.577.0",
-    "react": "^19.3.0",
-    "react-dom": "^19.3.0",
+    "react": "^19.3.1",
+    "react-dom": "^19.3.1",
     "react-router-dom": "^6.30.6",
     "socket.io-client": "^4.8.4",
     "zod": "^4.6.7"

@@ -16,6 +16,8 @@ updates:
       nest: { patterns: ["@nestjs/*"] }
       testing: { patterns: ["vitest*", "@vitest/*", "@playwright/*", "@testing-library/*", "jsdom"] }
       lint: { patterns: ["eslint*", "@eslint/*", "typescript-eslint", "prettier", "globals"] }
+      # react and react-dom must have the exact same version, so a PR for one alone can never pass.
+      react: { patterns: ["react", "react-dom", "@types/react", "@types/react-dom"] }
   # Action majors are safe to review: CI exercises every workflow on the PR itself.
   - package-ecosystem: github-actions
     directory: /
