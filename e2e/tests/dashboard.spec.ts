@@ -188,6 +188,9 @@ test("daemon outage shows the stale banner and status; recovery clears it", asyn
   try {
     await page.goto(`${own.url}/topics`);
     await expect(page.getByText("Live").first()).toBeVisible();
+    // "Status stale" only labels cluster status that has already loaded. On a slow machine the first status
+    // response can still be in flight when the daemon stops, leaving nothing to mark stale, so wait for it.
+    await expect(page.getByText("Connected", { exact: true }).first()).toBeVisible();
     await own.stop();
     await expect(page.getByText(/Realtime updates are paused/)).toBeVisible({ timeout: 20_000 });
     await expect(page.getByText("Status stale")).toBeVisible();
