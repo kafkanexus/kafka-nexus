@@ -54,14 +54,14 @@ pnpm install && pnpm release:pack     # → release/kafka-nexus-<version>.tgz  a
 # on the server
 sudo useradd -r -s /usr/sbin/nologin kafka-nexus
 sudo mkdir -p /opt/kafka-nexus && sudo chown kafka-nexus /opt/kafka-nexus
-scp release/kafka-nexus-0.1.0.tgz server:/tmp/
-sudo -u kafka-nexus npm install --prefix /opt/kafka-nexus /tmp/kafka-nexus-0.1.0.tgz
+scp release/kafka-nexus-0.1.1.tgz server:/tmp/
+sudo -u kafka-nexus npm install --prefix /opt/kafka-nexus /tmp/kafka-nexus-0.1.1.tgz
 ```
 
 **No registry on the server?** Use the offline tarball, which bundles every production dependency:
 
 ```bash
-sudo -u kafka-nexus npm install --offline --prefix /opt/kafka-nexus /tmp/kafka-nexus-0.1.0-offline.tgz
+sudo -u kafka-nexus npm install --offline --prefix /opt/kafka-nexus /tmp/kafka-nexus-0.1.1-offline.tgz
 ```
 
 Configuration lives in an environment file readable only by the service user:

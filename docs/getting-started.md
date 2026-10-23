@@ -31,9 +31,9 @@ Requires **Node.js 22 or newer**.
 
 ```bash
 # The small tarball needs an npm registry (or mirror) to fetch dependencies:
-npm install --prefix ~/kafka-nexus ./kafka-nexus-0.1.0.tgz
+npm install --prefix ~/kafka-nexus ./kafka-nexus-0.1.1.tgz
 # The offline tarball has every dependency inside (no registry needed):
-npm install --offline --prefix ~/kafka-nexus ./kafka-nexus-0.1.0-offline.tgz
+npm install --offline --prefix ~/kafka-nexus ./kafka-nexus-0.1.1-offline.tgz
 
 export KAFKA_BROKERS=broker1:9092,broker2:9092
 ~/kafka-nexus/node_modules/.bin/kafka-nexus start

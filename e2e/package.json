@@ -1,6 +1,6 @@
 {
   "name": "@kafka-nexus/e2e",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Browser end-to-end tests against a real Kafka (Playwright)",
   "license": "UNLICENSED",

@@ -5,7 +5,7 @@ import { ConnectionState, HealthStatus } from "@kafka-nexus/shared-dto";
 import { ClusterService } from "../cluster/cluster.service";
 import { KAFKA_MANAGER } from "../kafka/kafka.module";
 
-export const DAEMON_VERSION = "0.1.0";
+export const DAEMON_VERSION = "0.1.1";
 const STATUS_TTL_MS = 2000;
 
 /**

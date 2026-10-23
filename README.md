@@ -114,7 +114,7 @@ docker compose up -d --build        # then open http://localhost:4000 and enter 
 **npm**, against your own cluster (Node.js 22+):
 
 ```bash
-npm install --prefix ~/kafka-nexus ./kafka-nexus-0.1.0.tgz     # or the -offline tarball, no registry needed
+npm install --prefix ~/kafka-nexus ./kafka-nexus-0.1.1.tgz     # or the -offline tarball, no registry needed
 KAFKA_BROKERS=broker1:9092 ~/kafka-nexus/node_modules/.bin/kafka-nexus start
 ```
 

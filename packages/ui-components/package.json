@@ -1,6 +1,6 @@
 {
   "name": "@kafka-nexus/ui-components",
-  "version": "0.1.0",
+  "version": "0.1.1",
   "private": true,
   "description": "Presentational React components for Kafka Nexus (source-consumed; no data fetching)",
   "license": "UNLICENSED",

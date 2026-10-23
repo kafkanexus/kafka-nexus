@@ -3,7 +3,7 @@
  * Builds a self-contained, installable package (`release/kafka-nexus-<version>.tgz`) containing the
  * daemon (bundled), the built web UI and a CLI. Install on any server with Node >= 22:
  *
- *   npm install -g ./kafka-nexus-0.1.0.tgz     # or: npm install --prefix /opt/kafka-nexus ./kafka-nexus-0.1.0.tgz
+ *   npm install -g ./kafka-nexus-0.1.1.tgz     # or: npm install --prefix /opt/kafka-nexus ./kafka-nexus-0.1.1.tgz
  *   kafka-nexus start
  *
  * Third-party dependencies are pinned to the exact versions this repo was built and tested with.
