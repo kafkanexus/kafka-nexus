@@ -1,7 +1,7 @@
 {
   "name": "kafka-nexus",
   "private": true,
-  "version": "0.1.0",
+  "version": "0.1.1",
   "description": "Kafka Nexus — open-source Kafka management and observability platform",
   "license": "UNLICENSED",
   "engines": {
