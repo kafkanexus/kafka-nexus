@@ -2,7 +2,7 @@
   "openapi": "3.1.0",
   "info": {
     "title": "Kafka Nexus daemon API",
-    "version": "0.1.1",
+    "version": "0.1.2",
     "description": "REST API of the Kafka Nexus daemon. Success responses are `{ \"data\": … }`; failures are `{ \"error\": { code, message, retriable, details? } }`.\n\nReal-time streaming (topic tails, lag, cluster status) uses Socket.IO on namespace `/ws`; its payload schemas are under `components.schemas` (`Ws*`) and documented in docs/api.md.",
     "license": {
       "name": "UNLICENSED"
