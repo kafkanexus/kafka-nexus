@@ -2,7 +2,7 @@
   "name": "kafka-nexus-vscode",
   "displayName": "Kafka Nexus",
   "description": "Apache Kafka UI in VS Code: browse topics and partitions, tail and produce messages (Avro, Protobuf, JSON Schema), and watch consumer lag through the Kafka Nexus daemon",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "publisher": "kafka-nexus",
   "license": "UNLICENSED",

@@ -4,6 +4,16 @@ All notable changes to Kafka Nexus. Format: [Keep a Changelog](https://keepachan
 
 ## [Unreleased]
 
+## [0.1.2] - 2026-12-29
+
+### Changed
+
+- **Dependency updates.** Runtime: NestJS 11.2.8, `@tanstack/react-query`, `@tanstack/react-virtual`, and `tailwind-merge` 2.6.2. Build, lint, and tests: Vite 7.3.8, PostCSS, Autoprefixer, Turborepo, Prettier, `typescript-eslint`, `globals`, `@testing-library/user-event`, and Playwright 1.65.0.
+
+### Fixed
+
+- **Outage E2E test stability.** Waited for the cluster status before stopping the daemon in the broker-outage test.
+
 ## [0.1.1] - 2026-10-23
 
 ### Fixed

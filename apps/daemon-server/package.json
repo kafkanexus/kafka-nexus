@@ -1,6 +1,6 @@
 {
   "name": "@kafka-nexus/daemon-server",
-  "version": "0.1.1",
+  "version": "0.1.2",
   "private": true,
   "description": "Kafka Nexus daemon: REST + WebSocket API over @kafka-nexus/core",
   "license": "UNLICENSED",

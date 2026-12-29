@@ -1,7 +1,7 @@
 {
   "name": "kafka-nexus",
   "private": true,
-  "version": "0.1.1",
+  "version": "0.1.2",
   "description": "Kafka Nexus — open-source Kafka management and observability platform",
   "license": "UNLICENSED",
   "engines": {
@@ -34,13 +34,13 @@
     "@types/node": "^22.20.5",
     "eslint": "^9.39.5",
     "eslint-plugin-react-hooks": "^5.2.0",
-    "globals": "^17.13.0",
     "husky": "^9.1.7",
+    "globals": "17.15.1",
     "lint-staged": "^15.5.2",
-    "prettier": "^3.9.10",
-    "turbo": "^2.11.9",
+    "prettier": "^3.10.1",
+    "turbo": "^2.11.13",
     "typescript": "~5.9.3",
-    "typescript-eslint": "^8.71.2"
+    "typescript-eslint": "^8.72.2"
   },
   "lint-staged": {
     "{apps,packages}/*/{src,test}/**/*.{ts,tsx}": "eslint --fix --max-warnings=0 --no-warn-ignored",
