@@ -30,9 +30,12 @@ KAFKA_IMAGE=apache/kafka:3.9.0
 export CI=true TURBO_TELEMETRY_DISABLED=1 HUSKY=0 KAFKAJS_NO_PARTITIONER_WARNING=1
 [[ -z ${CI_LOCAL_NO_CACHE:-} ]] || export TURBO_FORCE=true
 export PATH="$HOME/.nvm/versions/node/v$(tr -d '[:space:]v' <"$REPO/.nvmrc")/bin:$PATH"
-# The selected CLI context may be Docker Desktop, which is often not running; the repo's docker/ scripts use the
-# system engine ("default") the same way. An explicit DOCKER_HOST or DOCKER_CONTEXT still wins.
-[[ -n ${DOCKER_HOST:-}${DOCKER_CONTEXT:-} ]] || export DOCKER_CONTEXT=default
+# The selected CLI context may be Docker Desktop, which is often not running on Linux; the repo's docker/ scripts use
+# the system engine ("default") when /var/run/docker.sock is present. On macOS (Docker Desktop) leave the active
+# context alone. An explicit DOCKER_HOST or DOCKER_CONTEXT still wins.
+if [[ -z ${DOCKER_HOST:-}${DOCKER_CONTEXT:-} ]] && [[ -S /var/run/docker.sock ]]; then
+  export DOCKER_CONTEXT=default
+fi
 
 step() { printf '\n\033[1m==> %s\033[0m\n' "$*"; }
 
