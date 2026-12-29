@@ -275,9 +275,11 @@ expand() { # expand <job|group...>: print the jobs, one per line
 }
 
 cmd_run() {
-  local jobs=() job started failed="" listed
+  local jobs=() job started failed="" listed line
   listed="$(expand "${@:-ci}")" || return 2
-  mapfile -t jobs <<<"$listed"
+  while IFS= read -r line; do
+    [[ -n $line ]] && jobs+=("$line")
+  done <<<"$listed"
   # Lowest CPU and I/O priority, inherited by every build and test process, so the desktop stays responsive.
   # Containers are started by dockerd and do not inherit it.
   renice -n "${CI_LOCAL_NICE:-19}" -p $$ >/dev/null
@@ -286,9 +288,11 @@ cmd_run() {
   local log
   log="$STATE/logs/run-$(date +%Y%m%d-%H%M%S).log"
   exec 3>&1 4>&2 > >(tee "$log") 2>&1
-  local tee_pid=$!
-  exec 9>"$LOCK"
-  flock -n 9 || { echo "waiting for another local CI run to finish"; flock 9; }
+  local tee_pid="${!:-}"
+  if command -v flock >/dev/null 2>&1; then
+    exec 9>"$LOCK"
+    flock -n 9 || { echo "waiting for another local CI run to finish"; flock 9; }
+  fi
   echo "local CI on $(git -C "$REPO" rev-parse --short HEAD) ($(git -C "$REPO" status --porcelain | wc -l) uncommitted changes): ${jobs[*]}"
   for job in "${jobs[@]}"; do
     started=$SECONDS
@@ -305,7 +309,7 @@ cmd_run() {
   [[ -n $failed ]] || echo "ALL PASSED: ${jobs[*]}"
   echo "log: $log"
   exec 1>&3 2>&4 3>&- 4>&-
-  wait "$tee_pid" 2>/dev/null || true
+  [[ -n $tee_pid ]] && wait "$tee_pid" 2>/dev/null || true
   [[ -z $failed ]]
 }
 
